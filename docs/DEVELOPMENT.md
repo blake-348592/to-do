@@ -1,0 +1,58 @@
+# Developing To Do
+
+The plugin ID and installation folder are both `to-do`. The [manifest](../manifest.json) targets Obsidian 1.13.0 because To Do uses [declarative settings](https://docs.obsidian.md/plugins/ui/settings). The runtime imports only the Obsidian API. It uses browser APIs for dates, identifiers and UI.
+
+## Local checks
+
+Use Node.js 22.18+ for built-in TypeScript support in the tests and demo script. Run these commands from the repository root.
+
+```sh
+npm ci
+npm run check
+npm run demo
+```
+
+- `npm run check` runs [Obsidian's ESLint rules](https://github.com/obsidianmd/eslint-plugin), the Node test suite, TypeScript checks and the production bundle.
+- `npm run demo` builds and copies the three installable files to `test-vault/.obsidian/plugins/to-do/`. It creates a dated sample note only if the note is absent. Enable the plugin in this test vault. See [Build a plugin](https://docs.obsidian.md/plugins/build).
+- `npm run dev` watches the source files and rebuilds `main.js` with an inline source map. Refresh the plugin in your test vault after copying changes. Distribute only the production build.
+
+## Code map
+
+| File | Responsibility |
+| --- | --- |
+| [main.ts](../src/main.ts) | Registers [commands](https://docs.obsidian.md/plugins/ui/commands), settings, the ribbon, view, file events and day rollover. Uses [component cleanup](https://docs.obsidian.md/plugins/guides/lifecycle-management) and queries the workspace for live views. |
+| [view.ts](../src/view.ts) and [editor.ts](../src/editor.ts) | Render the [planner view](https://docs.obsidian.md/plugins/ui/views), menus and task forms. User input goes into text nodes or form values. |
+| [agenda.ts](../src/agenda.ts) and [tasks.ts](../src/tasks.ts) | Select, group and sort tasks. Validate capture, repeat copies, steps and search filters. |
+| [dates.ts](../src/dates.ts) | Derives today from the device clock. Performs calendar arithmetic at UTC noon to avoid daylight saving offsets. |
+| [notebook.ts](../src/notebook.ts) | Parses only the bounded Markdown section and validates existing data before edits. Compares the original task block with the latest text. |
+| [store.ts](../src/store.ts) | Queues per-vault reads and writes. Uses the open Markdown editor for a range replacement or [Vault.process](https://docs.obsidian.md/plugins/vault) for an atomic background edit. Updates history after a successful write. |
+
+## Smoke test
+
+1. Enable To Do in the demo vault. Verify Today shows the checklist, two daytime tasks and an evening task. Select the checklist count and toggle a step.
+2. Enter `Prepare labels tomorrow 2pm due in 3 days #studio`. Verify the preview, Tomorrow, Upcoming, the deadline and the `#studio` filter. Try an invalid date order and confirm nothing is added.
+3. Open **Add multiple tasks** and save two lines. Undo once, then redo. Open a task, change the title and cancel. Check the note for the original text.
+4. Finish the daily task in Today. Find the new copy in Tomorrow, reopen the finished item in Logbook and complete it again. Verify one successor. Move the task to Trash and restore it.
+5. Select text in another test note and run **Create task from selection**. Confirm the link and original selection. Edit the planner note directly and verify the list refreshes. Save a stale editor after changing the same task in the note and check that it refuses the write.
+6. Rename the planner note inside Obsidian. Check the plugin path, then reload the plugin and check that saved tasks are present. Switch to a new path and add the first task to create a separate note.
+7. Test light and dark themes, narrow panes, keyboard navigation and [mobile emulation](https://docs.obsidian.md/plugins/mobile). Check the bottom input clears the navigation bar. Confirm behavior on physical devices before distribution.
+
+With the [Obsidian CLI](https://obsidian.md/help/cli) enabled and the demo vault open, run
+
+```sh
+obsidian vault=test-vault dev:debug on
+obsidian vault=test-vault plugin:reload id=to-do
+obsidian vault=test-vault command id=to-do:today
+obsidian vault=test-vault dev:errors
+obsidian vault=test-vault dev:dom selector=".td-rows" text
+obsidian vault=test-vault dev:console level=error
+obsidian vault=test-vault dev:debug off
+```
+
+## Packaging
+
+The repository contains source, the lockfile, tests, documentation and plugin metadata. Build output, local data and the test vault are ignored. For a manual install, copy the production `main.js`, `manifest.json` and `styles.css` together into a folder named `to-do`.
+
+Public distribution remains a separate decision. Before release, review the license, [developer policies](https://docs.obsidian.md/community-directory/developer-policies), [plugin guidelines](https://docs.obsidian.md/plugins/releasing/guidelines) and [submission requirements](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins). Recheck the name and ID in the directory. Keep package and manifest versions aligned. Update [versions.json](../versions.json) for compatibility changes.
+
+The [submission guide](https://docs.obsidian.md/plugins/releasing/submit-plugin) describes how to publish the three individual assets on a GitHub release tagged with the exact manifest version and submit the plugin for review. No build or test command publishes anything.

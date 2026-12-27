@@ -1,0 +1,9 @@
+/node_modules/
+/main.js
+/main.js.map
+/data.json
+/dist/
+/test-vault/
+.obsidian/
+.DS_Store
+*.log
