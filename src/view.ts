@@ -1,119 +1,216 @@
-import { ItemView, Menu, Notice, setIcon, setTooltip } from "obsidian";
-import type { WorkspaceLeaf } from "obsidian";
+import { ButtonComponent, ItemView, Menu, Notice, SearchComponent, TextComponent, setTooltip } from "obsidian";
+import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { agenda } from "./agenda.ts";
-import { addDays, displayDate, localDay } from "./dates.ts";
+import type { Section } from "./agenda.ts";
+import { button, disclose, icon, tool } from "./controls.ts";
+import { addDays, displayDate, frequencies, localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
+import { ListPicker } from "./lists.ts";
 import type ToDoPlugin from "./main.ts";
+import { destination, icons, same } from "./navigation.ts";
+import type { Destination } from "./navigation.ts";
 import { message } from "./notebook.ts";
 import type { Entry } from "./notebook.ts";
 import { belongs, capture, draft, duplicate, lists, tags, toggle } from "./tasks.ts";
-import type { List, Task } from "./tasks.ts";
+import type { Task } from "./tasks.ts";
 
 export const VIEW_TYPE = "to-do-planner";
-const icons: Record<List, string> = {
-  inbox: "inbox", today: "star", upcoming: "calendar-days", anytime: "layers", someday: "archive",
-  logbook: "history", trash: "trash-2", tomorrow: "sunrise", deadlines: "flag", repeating: "repeat", all: "list"
-};
 
-function icon(parent: HTMLElement, name: string) {
-  const el = parent.createSpan({ cls: "td-icon", attr: { "aria-hidden": "true" } });
-  setIcon(el, name);
-  return el;
-}
-
-function button(parent: HTMLElement, name: string, symbol: string, onClick: (event: MouseEvent) => void, cls = "") {
-  const el = parent.createEl("button", { cls: "td-button " + cls, attr: { type: "button", "aria-label": name } });
-  if (symbol) icon(el, symbol);
-  el.onclick = onClick;
-  return el;
-}
-
-function tool(parent: HTMLElement, name: string, symbol: string, onClick: (event: MouseEvent) => void) {
-  const el = button(parent, name, symbol, onClick, "td-tool");
-  setTooltip(el, name);
-  return el;
-}
-
-function action(menu: Menu, name: string, symbol: string, run: () => void) {
-  menu.addItem(item => item.setTitle(name).setIcon(symbol).onClick(run));
+function action(menu: Menu, name: string, symbol: string, run: () => void, disabled = false) {
+  menu.addItem(item => item.setTitle(name).setIcon(symbol).setDisabled(disabled).onClick(run));
 }
 
 export class PlannerView extends ItemView {
   private plugin: ToDoPlugin;
-  private list: List;
-  private project = "";
+  target: Destination;
   private expanded = new Set<string>();
-  private root!: HTMLElement;
-  private rail!: HTMLElement;
-  private title!: HTMLElement;
-  private path!: HTMLElement;
+  private folded = new Set<string>();
+  private title!: HTMLButtonElement;
   private subtitle!: HTMLElement;
+  private scroll!: HTMLElement;
   private rows!: HTMLElement;
-  private filter!: HTMLInputElement;
+  private filter!: SearchComponent;
+  private searchBar!: HTMLElement;
+  private searchButton!: HTMLButtonElement;
   private prompt!: HTMLInputElement;
   private preview!: HTMLButtonElement;
   private undo!: HTMLButtonElement;
   private redo!: HTMLButtonElement;
   private literal = false;
+  private observer?: IntersectionObserver;
 
   constructor(leaf: WorkspaceLeaf, plugin: ToDoPlugin) {
     super(leaf);
     this.plugin = plugin;
-    this.list = plugin.settings.openList as List;
+    this.target = destination(null, plugin.settings.openList);
     this.icon = "list-checks";
+    this.navigation = true;
+    this.addAction("list-tree", "Show task lists", () => this.plugin.showLists());
+    this.addAction("file-text", "Open planner note", () => this.run(() => this.plugin.store.openNote()));
   }
 
   override getViewType() { return VIEW_TYPE; }
   override getDisplayText() { return "To Do"; }
+  override getState() { return { ...this.target }; }
+
+  override async setState(state: unknown, result: ViewStateResult) {
+    const next = destination(state, this.plugin.settings.openList);
+    const changed = !same(this.target, next);
+    this.target = next;
+    await super.setState(state, result);
+    if (changed && this.rows) {
+      result.history = true;
+      this.resetList();
+    }
+    this.plugin.select(next);
+  }
+
+  async navigate(target: Destination) {
+    if (same(this.target, target)) {
+      this.resetList();
+      return;
+    }
+    const { list, project } = target;
+    await this.leaf.setViewState({ type: VIEW_TYPE, active: true, state: { list, project } });
+  }
+
+  private resetList() {
+    this.folded.clear();
+    this.visibleRows = 80;
+    this.scroll.scrollTop = 0;
+    this.closeFilter();
+    this.refresh();
+  }
+
+  override onPaneMenu(menu: Menu, source: string) {
+    action(menu, "Switch list", "list-checks", () => this.pickList());
+    action(menu, "Show task lists", "list-tree", () => this.plugin.showLists());
+    action(menu, "Filter current list", "search", () => this.showFilter());
+    action(menu, "Add multiple tasks", "list-plus", () => new BatchEditor(this.plugin).open());
+    action(menu, "Open planner note", "file-text", () => this.run(() => this.plugin.store.openNote()));
+    action(menu, "Refresh", "refresh-cw", () => this.run(() => this.plugin.store.refresh()));
+    menu.addSeparator();
+    action(menu, "Undo", "undo-2", () => this.changeHistory(), !this.plugin.store.history.canUndo);
+    action(menu, "Redo", "redo-2", () => this.changeHistory(true), !this.plugin.store.history.canRedo);
+    super.onPaneMenu(menu, source);
+  }
 
   override onOpen(): Promise<void> {
     this.contentEl.empty();
     this.contentEl.addClass("td-host");
-    this.root = this.contentEl.createDiv({ cls: "td-root" });
-    this.rail = this.root.createEl("nav", { cls: "td-rail", attr: { "aria-label": "Task lists" } });
-    const pane = this.root.createDiv({ cls: "td-pane" });
-    const bar = pane.createDiv({ cls: "td-toolbar" });
-    tool(bar, "Choose list", "panel-left", event => this.listMenu(event)).addClass("td-compact");
-    this.path = bar.createSpan({ cls: "td-path" });
-    const search = bar.createEl("label", { cls: "td-search" });
-    icon(search, "search");
-    this.filter = search.createEl("input", { type: "search", placeholder: "Filter", attr: { "aria-label": "Filter this list" } });
-    this.filter.oninput = () => this.renderTasks();
-    this.undo = tool(bar, "Undo", "undo-2", () => this.run(() => this.plugin.store.undo()));
-    this.redo = tool(bar, "Redo", "redo-2", () => this.run(() => this.plugin.store.undo(true)));
-    tool(bar, "Planner actions", "more-horizontal", event => this.plannerMenu(event));
-    const header = pane.createDiv({ cls: "td-header" });
-    const heading = header.createDiv();
-    this.title = heading.createEl("h2");
-    this.subtitle = heading.createDiv({ cls: "td-subtitle" });
-    tool(header, "New task", "plus", () => this.edit(this.base())).addClass("td-new");
-    this.rows = pane.createDiv({ cls: "td-rows" });
-    this.buildCapture(pane);
+    this.scroll = this.contentEl.createDiv({ cls: "td-scroll" });
+    const page = this.scroll.createDiv({ cls: "td-page" });
+    const header = page.createEl("header", { cls: "td-header" });
+    const heading = header.createDiv({ cls: "td-heading" });
+    const h1 = heading.createEl("h1");
+    this.title = button(h1, "Switch list", "td-plain td-switch", () => this.pickList());
+    this.title.setAttr("aria-haspopup", "dialog");
+    setTooltip(this.title, "Switch list");
+    this.subtitle = heading.createDiv({ cls: "td-subtitle", attr: { role: "status" } });
+    const tools = header.createDiv({ cls: "td-tools" });
+    this.undo = tool(tools, "Undo", "undo-2", () => this.changeHistory());
+    this.redo = tool(tools, "Redo", "redo-2", () => this.changeHistory(true));
+    this.undo.addClass("td-history");
+    this.redo.addClass("td-history");
+    this.searchButton = tool(tools, "Filter tasks", "search", () => {
+      if (this.searchBar.hidden) this.showFilter();
+      else this.dismissFilter();
+    });
+    const add = new ButtonComponent(tools).setClass("td-new")
+      .onClick(() => this.edit(this.base()));
+    add.buttonEl.setAttr("aria-label", "New task");
+    add.buttonEl.createSpan({ cls: "td-label", text: "New task" });
+    icon(add.buttonEl, "plus");
+    setTooltip(add.buttonEl, "New task");
+    this.searchBar = page.createDiv({ cls: "td-search" });
+    this.filter = new SearchComponent(this.searchBar).setPlaceholder("Filter tasks or #tags")
+      .onChange(() => {
+        this.visibleRows = 80;
+        this.scroll.scrollTop = 0;
+        this.renderTasks();
+      });
+    this.filter.inputEl.setAttr("aria-label", "Filter this list");
+    this.filter.inputEl.onkeydown = event => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.dismissFilter();
+    };
+    this.closeFilter();
+    this.rows = page.createDiv({ cls: "td-rows" });
+    this.buildCapture();
     this.refresh();
     return this.plugin.store.refresh();
   }
 
   override onClose(): Promise<void> {
+    this.observer?.disconnect();
     this.contentEl.empty();
     this.contentEl.removeClass("td-host");
     return Promise.resolve();
   }
 
-  navigate(list: List, project = "") {
-    this.list = list;
-    this.project = project;
-    if (!this.root) return;
-    this.filter.value = "";
-    this.rows.scrollTop = 0;
-    this.refresh();
+  private pickList() {
+    new ListPicker(this.plugin, target => this.run(() => this.navigate(target))).open();
+  }
+
+  focusEntry() {
+    this.prompt.focus();
+  }
+
+  changeHistory(redo = false) {
+    this.run(() => this.plugin.store.undo(redo));
+  }
+
+  showFilter() {
+    this.searchBar.hidden = false;
+    this.searchButton.addClass("is-active");
+    this.searchButton.setAttr("aria-expanded", "true");
+    this.scroll.scrollTop = 0;
+    this.filter.inputEl.focus();
+    this.filter.inputEl.select();
+  }
+
+  private closeFilter() {
+    this.searchBar.hidden = true;
+    this.searchButton.removeClass("is-active");
+    this.searchButton.setAttr("aria-expanded", "false");
+    this.filter.setValue("");
+  }
+
+  private dismissFilter() {
+    this.closeFilter();
+    this.renderTasks();
+    this.searchButton.focus();
+  }
+
+  private filterTag(tag: string) {
+    const terms = this.filter.getValue().trim().split(/\s+/).filter(Boolean);
+    this.filter.setValue((terms.includes(tag) ? terms.filter(term => term !== tag) : [...terms, tag]).join(" "));
+    this.showFilter();
+    this.renderTasks();
   }
 
   private base() {
-    return draft(this.list, localDay(), this.project);
+    return draft(this.target.list, localDay(), this.target.project);
   }
 
   private edit(task: Task, entry: Entry | null = null) {
-    new TaskEditor(this.plugin, task, entry).open();
+    const origin = this.contentEl.querySelector<HTMLElement>(":focus");
+    const key = origin?.closest<HTMLElement>(".td-row")?.dataset.key;
+    const editor = new TaskEditor(this.plugin, task, entry);
+    editor.setCloseCallback(() => {
+      this.contentEl.win.requestAnimationFrame(() => {
+        const doc = this.contentEl.doc;
+        if (!this.contentEl.isConnected || doc.activeElement !== doc.body) return;
+        const row = key && Array.from(this.rows.querySelectorAll<HTMLElement>(".td-row"))
+          .find(el => el.dataset.key === key);
+        if (origin?.isConnected) origin.focus({ preventScroll: true });
+        else if (row) row.querySelector<HTMLElement>(".td-title")?.focus({ preventScroll: true });
+        else this.title.focus({ preventScroll: true });
+      });
+    });
+    editor.open();
   }
 
   private run(work: () => Promise<void>) {
@@ -128,47 +225,43 @@ export class PlannerView extends ItemView {
     }
   }
 
-  private buildCapture(pane: HTMLElement) {
-    const footer = pane.createDiv({ cls: "td-footer" });
-    this.preview = button(footer, "Toggle date recognition", "", () => {
+  private buildCapture() {
+    const footer = this.contentEl.createDiv({ cls: "td-footer" });
+    this.preview = button(footer, "Toggle date recognition", "td-plain td-preview", () => {
       this.literal = !this.literal;
       this.updatePreview();
       this.prompt.focus();
-    }, "td-preview");
+    });
     const form = footer.createEl("form", { cls: "td-capture" });
-    icon(form, "chevron-right");
-    this.prompt = form.createEl("input", { type: "text", placeholder: "Add a task…",
-      attr: { "aria-label": "Quick entry", autocomplete: "off" } });
-    this.prompt.oninput = () => {
+    this.prompt = new TextComponent(form).setPlaceholder("Add a task…").inputEl;
+    this.prompt.setAttrs({ "aria-label": "Quick entry", autocomplete: "off", enterkeyhint: "done" });
+    const submit = new ButtonComponent(form).setButtonText("Add").setCta().setDisabled(true);
+    submit.buttonEl.type = "submit";
+    const changed = () => {
       if (!this.prompt.value) this.literal = false;
+      submit.setDisabled(!this.prompt.value.trim());
       this.updatePreview();
     };
+    this.prompt.oninput = changed;
     this.prompt.onkeydown = event => {
       if (event.key === "Escape") {
         this.prompt.value = "";
-        this.literal = false;
-        this.updatePreview();
+        changed();
       }
     };
-    const submit = tool(form, "Add task", "corner-down-left", () => this.prompt.focus());
-    submit.type = "submit";
     form.onsubmit = event => {
       event.preventDefault();
-      if (!this.prompt.value.trim() || submit.disabled) return;
+      if (submit.buttonEl.disabled) return;
       this.run(async () => {
         const task = this.captureTask();
         const value = this.prompt.value;
-        submit.disabled = true;
+        submit.setDisabled(true);
         try {
           await this.plugin.store.write(null, [task]);
-          if (value === this.prompt.value) {
-            this.prompt.value = "";
-            this.literal = false;
-            this.updatePreview();
-          }
-          if (!belongs(task, this.list, localDay()) || this.filter.value) new Notice("Task added.");
+          if (value === this.prompt.value) this.prompt.value = "";
+          if (!belongs(task, this.target.list, localDay()) || this.filter.getValue()) new Notice("Task added.");
           this.prompt.focus();
-        } finally { submit.disabled = false; }
+        } finally { changed(); }
       });
     };
   }
@@ -180,7 +273,7 @@ export class PlannerView extends ItemView {
   private updatePreview() {
     this.preview.empty();
     if (!this.prompt.value.trim() || !this.plugin.settings.parseDates) return;
-    if (this.literal) { this.preview.setText("Keep wording · recognize dates"); return; }
+    if (this.literal) { this.preview.setText("Using exact wording · Recognize dates"); return; }
     try {
       const task = this.captureTask();
       if (task.title === this.prompt.value.trim()) return;
@@ -192,141 +285,170 @@ export class PlannerView extends ItemView {
     } catch (error) { this.preview.setText(message(error) + " Keep wording"); }
   }
 
-  private projects(): Map<string, number> {
-    const result = new Map<string, number>();
-    for (const { task } of this.plugin.store.entries) {
-      if (!task.project || task.done || task.trash) continue;
-      result.set(task.project, (result.get(task.project) ?? 0) + 1);
-    }
-    return result;
-  }
-
-  private renderNav() {
-    this.rail.empty();
-    const brand = this.rail.createDiv({ cls: "td-brand" });
-    icon(brand, "list-checks");
-    brand.createSpan({ text: "To Do" });
-    const entries = this.plugin.store.entries;
-    const today = localDay();
-    const link = (name: string, symbol: string, active: boolean, count: number, onClick: () => void) => {
-      const el = button(this.rail, name, symbol, onClick, "td-link");
-      if (active) el.setAttr("aria-current", "page");
-      const label = el.createSpan({ cls: "td-link-name" });
-      if (symbol === "folder" && name.includes(" / ")) {
-        const boundary = name.lastIndexOf(" / ");
-        label.createSpan({ text: name.slice(0, boundary), cls: "td-area" });
-        label.createSpan({ text: name.slice(boundary + 3) });
-      } else label.setText(name);
-      if (symbol === "folder") setTooltip(el, name);
-      if (count) el.createSpan({ cls: "td-count", text: String(count) });
-    };
-    for (const list of Object.keys(lists) as List[]) {
-      if (list === "tomorrow") this.rail.createDiv({ cls: "td-label", text: "Planning" });
-      const count = entries.reduce((n, e) => n + Number(belongs(e.task, list, today)), 0);
-      link(lists[list], icons[list], this.list === list && !this.project, count, () => this.navigate(list));
-    }
-    const projects = this.rail.createDiv({ cls: "td-label", text: "Projects" });
-    tool(projects, "Add a task to a new project", "plus", () => this.edit(draft("anytime", today)));
-    const names = this.projects();
-    for (const [project, count] of names) {
-      link(project, "folder", project === this.project, count, () => this.navigate("all", project));
-    }
-    if (!names.size) this.rail.createDiv({ cls: "td-hint", text: "Set a project when editing a task." });
-  }
-
-  private listMenu(event: MouseEvent) {
-    const menu = new Menu();
-    for (const list of Object.keys(lists) as List[]) {
-      action(menu, lists[list], icons[list], () => this.navigate(list));
-    }
-    if (this.projects().size) menu.addSeparator();
-    for (const project of this.projects().keys()) action(menu, project, "folder", () => this.navigate("all", project));
-    menu.showAtMouseEvent(event);
-  }
-
-  private plannerMenu(event: MouseEvent) {
-    const menu = new Menu();
-    action(menu, "Add multiple tasks", "list-plus", () => new BatchEditor(this.plugin).open());
-    action(menu, "Open planner note", "file-text", () => this.run(() => this.plugin.store.openNote()));
-    action(menu, "Refresh", "refresh-cw", () => this.run(() => this.plugin.store.refresh()));
-    menu.showAtMouseEvent(event);
-  }
-
   refresh() {
-    if (!this.root || !this.root.parentElement) return;
-    this.root.dataset.accent = this.plugin.settings.accent;
-    this.renderNav();
+    if (!this.rows) return;
     this.undo.disabled = !this.plugin.store.history.canUndo;
     this.redo.disabled = !this.plugin.store.history.canRedo;
-    this.title.setText(this.project || lists[this.list]);
-    this.path.setText(this.project ? "~/projects" : "~/plan/" + this.list);
+    const name = this.target.project || lists[this.target.list];
+    this.title.empty();
+    this.title.createSpan({ text: name, attr: { dir: "auto" } });
+    icon(this.title, "chevron-down");
+    this.title.setAttr("aria-label", name + ", switch list");
     this.renderTasks();
     this.updatePreview();
   }
 
+  private visibleRows = 80;
+
   private renderTasks() {
     const { entries, error } = this.plugin.store;
+    const { list, project } = this.target;
     const today = localDay();
-    const query = this.filter.value;
-    const sections = agenda(entries, this.list, today, query, this.plugin.settings.groupToday, this.project);
+    const query = this.filter.getValue();
+    const sections = agenda(entries, list, today, query, this.plugin.settings.groupToday, project);
     const n = sections.reduce((total, section) => total + section.rows.length, 0);
-    const day = this.list === "tomorrow" ? addDays(today, 1) : today;
-    const prefix = ["today", "tomorrow"].includes(this.list) ? displayDate(day, today, true) + " · " : "";
+    const day = list === "tomorrow" ? addDays(today, 1) : today;
+    const prefix = ["today", "tomorrow"].includes(list) ? displayDate(day, today, true) + " · " : "";
     this.subtitle.setText(prefix + String(n) + (n === 1 ? " task" : " tasks"));
-    const scroll = this.rows.scrollTop;
+    const scroll = this.scroll.scrollTop;
+    const focus = this.rows.doc.activeElement;
+    const oldRow = focus && this.rows.contains(focus) ? focus.closest<HTMLElement>(".td-row") : null;
+    const oldKey = oldRow?.dataset.key;
+    const index = Number(oldRow?.dataset.index);
+    const control = oldRow ? Array.from(oldRow.querySelectorAll("input,button")).findIndex(el => el === focus) : -1;
+    this.observer?.disconnect();
     this.rows.empty();
     if (error) {
-      this.rows.createDiv({ cls: "td-warning", text: error });
+      this.rows.createDiv({ cls: "td-warning", text: error, attr: { role: "alert" } });
       return;
     }
-    if (sections.length === 0) {
-      const empty = this.rows.createDiv({ cls: "td-empty" });
-      icon(empty, query ? "search" : icons[this.list]);
-      const welcome = !entries.length && !query;
-      empty.createDiv({ text: welcome ? "Plan your first task" : query ? "No matching tasks" : "Nothing here yet" });
-      if (welcome) {
-        empty.createSpan({ text: "Try a start date, a deadline and a tag." });
-        const sample = "Plan the garden today due in 3 days #home";
-        button(empty, "Try example", "corner-left-down", () => {
-          this.prompt.value = sample;
-          this.literal = false;
-          this.updatePreview();
-          this.prompt.focus();
-        }, "td-example").createSpan({ text: sample });
-      }
+    if (!sections.length) {
+      this.renderEmpty(query, !entries.length);
+      if (control >= 0) this.title.focus();
+      return;
     }
-    for (const section of sections) {
-      const block = this.rows.createDiv({ cls: "td-section" });
-      if (section.label) {
-        const label = block.createDiv({ cls: "td-label", text: section.label });
-        const date = section.day;
-        if (date) tool(label, "Add task for " + section.label, "plus", () => this.edit({ ...this.base(), start: date }));
+
+    // Only mount the first screenful and a buffer. Append subsequent groups as
+    // the user scrolls. The button also works for keyboard navigation.
+    let sectionIndex = 0;
+    let rowIndex = 0;
+    let count = 0;
+    let container: HTMLElement;
+    let replacement: HTMLElement | undefined;
+    let adjacent: HTMLElement | undefined;
+    const more = button(this.rows, "Show more tasks", "td-more", () => append(80));
+    more.setText("Show more tasks");
+    const append = (limit: number) => {
+      const end = count + limit;
+      while (sectionIndex < sections.length && count < end) {
+        const section = sections[sectionIndex]!;
+        if (rowIndex === 0) container = this.renderSection(section, more);
+        while (rowIndex < section.rows.length && count < end) {
+          const row = this.renderRow(container, section.rows[rowIndex++]!, today, section.day);
+          row.dataset.index = String(count);
+          if (oldKey && row.dataset.key === oldKey) replacement = row;
+          if (count === Math.min(index, n - 1)) adjacent = row;
+          count++;
+        }
+        if (rowIndex === section.rows.length) {
+          sectionIndex++;
+          rowIndex = 0;
+        }
       }
-      for (const entry of section.rows) this.renderRow(block, entry, today);
+      this.visibleRows = Math.max(this.visibleRows, count);
+      if (sectionIndex === sections.length) {
+        this.observer?.disconnect();
+        more.remove();
+      }
+    };
+    append(this.visibleRows);
+    if (more.parentElement) {
+      this.observer = new IntersectionObserver(([event]) => {
+        if (event?.isIntersecting && more.parentElement) append(80);
+      }, { root: this.scroll, rootMargin: "320px" });
+      this.observer.observe(more);
     }
-    this.rows.scrollTop = scroll;
+    this.scroll.scrollTop = scroll;
+    if (control >= 0) {
+      const row = replacement ?? adjacent;
+      const controls = row?.querySelectorAll<HTMLElement>("input,button");
+      (controls?.[control] ?? controls?.[0] ?? this.title).focus({ preventScroll: true });
+    }
   }
 
-  private renderRow(parent: HTMLElement, entry: Entry, today: string) {
+  private renderEmpty(query: string, welcome: boolean) {
+    const empty = this.rows.createDiv({ cls: "td-empty" });
+    icon(empty, query ? "search" : icons[this.target.list]);
+    if (query) {
+      empty.createDiv({ text: "No matching tasks" });
+      new ButtonComponent(empty).setButtonText("Clear filter").onClick(() => this.dismissFilter());
+    } else if (welcome) {
+      empty.createDiv({ text: "Add your first task below or try an example." });
+      const sample = "Plan the garden today due in 3 days #home";
+      new ButtonComponent(empty).setButtonText("Try an example").onClick(() => {
+        this.prompt.value = sample;
+        this.literal = false;
+        this.prompt.dispatchEvent(new Event("input"));
+        this.prompt.focus();
+      });
+    } else {
+      const { list } = this.target;
+      empty.createDiv({ text: list === "trash" ? "Trash is empty" : list === "logbook" ? "No completed tasks" : "No tasks in this list" });
+    }
+  }
+
+  private renderSection(section: Section, more: HTMLElement) {
+    const block = this.rows.createEl("section", { cls: "td-section" });
+    this.rows.insertBefore(block, more);
+    const body = block.createDiv({ cls: "td-items" });
+    const { label, day } = section;
+    if (label) {
+      const heading = block.createDiv({ cls: "td-section-header" });
+      block.prepend(heading);
+      if (section.rows.length) {
+        const fold = button(heading, label, "td-plain td-section-name", () => {
+          if (this.folded.has(label)) this.folded.delete(label);
+          else this.folded.add(label);
+          disclose(fold, body, !this.folded.has(label));
+        });
+        icon(fold, "chevron-down", "td-chevron");
+        fold.createSpan({ text: label });
+        disclose(fold, body, !this.folded.has(label));
+      } else heading.createSpan({ cls: "td-section-name td-free-day", text: label });
+      if (day) tool(heading, "Add task for " + label, "plus", () => this.edit({ ...this.base(), start: day }));
+    }
+    return body;
+  }
+
+  private renderRow(parent: HTMLElement, entry: Entry, today: string, sectionDay?: string) {
     const t = entry.task;
-    const key = t.id || entry.raw;
+    const key = t.id || String(entry.from);
     const row = parent.createDiv({ cls: "td-row" });
+    row.dataset.key = key;
     const main = row.createDiv({ cls: "td-line" });
     if (t.done) row.addClass("td-done");
     const update = (task: Task) => this.plugin.store.write(entry, [task]);
     if (t.trash) {
       tool(main, "Restore " + t.title, "rotate-ccw", () => this.run(() => update({ ...t, trash: false })));
     } else {
-      const check = main.createEl("input", { type: "checkbox", attr: { "aria-label": (t.done ? "Reopen " : "Complete ") + t.title } });
+      const check = main.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox",
+        attr: { "aria-label": (t.done ? "Reopen " : "Complete ") + t.title } });
       check.checked = t.done;
       check.onchange = () => this.run(() => this.plugin.store.write(entry, toggle(t, localDay())));
     }
 
     const body = main.createDiv({ cls: "td-body" });
-    const title = button(body, "Edit " + t.title, "", () => this.edit(t, entry), "td-title");
+    const titleRow = body.createDiv({ cls: "td-title-row" });
+    const title = button(titleRow, "Edit " + t.title, "td-plain td-title", () => this.edit(t, entry));
     title.setAttr("dir", "auto");
     const labels = tags(t.title);
     title.setText(t.title.split(/\s+/).filter(word => !labels.includes(word)).join(" ") || t.title);
+    for (const tag of labels) {
+      const el = button(titleRow, "Filter by " + tag, "td-plain td-tag", () => this.filterTag(tag));
+      el.setText(tag);
+      el.setAttr("aria-pressed", String(this.filter.getValue().split(/\s+/).includes(tag)));
+    }
+
     const meta = body.createDiv({ cls: "td-meta" });
     const detail = (symbol: string, text: string) => {
       const el = meta.createSpan({ cls: "td-detail" });
@@ -334,53 +456,58 @@ export class PlannerView extends ItemView {
       el.createSpan({ text });
       return el;
     };
-    if (t.project && !this.project) {
-      button(meta, "Open " + t.project, "folder", () => this.navigate("all", t.project))
-        .createSpan({ text: t.project + (t.heading ? " / " + t.heading : "") });
+    if (t.project && !this.target.project) {
+      const project = button(meta, "Open " + t.project, "td-plain td-detail", () =>
+        this.run(() => this.navigate({ list: "all", project: t.project })));
+      icon(project, "folder");
+      project.createSpan({ text: t.project + (t.heading ? " / " + t.heading : "") });
     }
-    if (t.start && (t.start !== today || this.list !== "today" || t.time)) {
-      detail(t.evening ? "moon" : "calendar", [t.start === today ? "Today" : displayDate(t.start, today), t.time].filter(Boolean).join(" "));
+    if (t.start) {
+      const inHeading = t.start === sectionDay || (this.target.list === "today" && t.start === today);
+      const date = inHeading ? "" : t.start === today ? "Today" : displayDate(t.start, today);
+      const evening = t.evening && this.target.list !== "today" ? "Evening" : "";
+      const text = [date, evening, t.time].filter(Boolean).join(" ");
+      if (text) detail(t.evening ? "moon" : date ? "calendar" : "clock", text);
     }
     if (t.due) {
       const due = detail("flag", "Due " + (t.due === today ? "today" : displayDate(t.due, today)) + (t.dueTime ? " " + t.dueTime : ""));
       if (!t.done && t.due < today) due.addClass("td-late");
-      else if (t.due === today) due.addClass("td-due");
+      else if (!t.done && t.due === today) due.addClass("td-due");
     }
-    if (t.repeat !== "none" && !t.successor) detail("repeat", t.repeat);
-    for (const tag of labels) {
-      button(meta, "Filter by " + tag, "", () => {
-        const terms = this.filter.value.trim().split(/\s+/).filter(Boolean);
-        this.filter.value = terms.includes(tag) ? terms.filter(term => term !== tag).join(" ") : [...terms, tag].join(" ");
-        this.renderTasks();
-      }, "td-tag").setText(tag);
-    }
+    if (t.repeat !== "none" && !t.successor) detail("repeat", frequencies[t.repeat]);
     if (t.steps.length || t.notes) {
-      const open = this.expanded.has(key);
-      const expand = button(meta, (open ? "Hide" : "Show") + " details for " + t.title, open ? "chevron-up" : "chevron-down", () => {
-        if (open) this.expanded.delete(key);
+      const expand = button(meta, "Task details for " + t.title, "td-plain td-detail td-expand", () => {
+        if (this.expanded.has(key)) this.expanded.delete(key);
         else this.expanded.add(key);
-        this.renderTasks();
-      }, "td-expand");
-      expand.setAttr("aria-expanded", String(open));
+        display();
+      });
+      icon(expand, t.steps.length ? "list-checks" : "sticky-note");
       expand.createSpan({ text: t.steps.length ? String(t.steps.filter(s => s.done).length) + "/" + String(t.steps.length) : "Notes" });
-      if (open) {
-        const details = body.createDiv({ cls: "td-details" });
+      icon(expand, "chevron-right", "td-chevron");
+      const details = body.createDiv({ cls: "td-details" });
+      const display = () => {
+        const open = this.expanded.has(key);
+        disclose(expand, details, open);
+        if (!open || details.childElementCount) return;
         if (t.notes) this.renderNotes(details, t.notes);
         t.steps.forEach((step, index) => {
-          const field = details.createEl("label", { cls: "td-toggle" });
-          const check = field.createEl("input", { type: "checkbox" });
+          const field = details.createEl("label", { cls: "td-step" });
+          const check = field.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox" });
           check.checked = step.done;
           check.onchange = () => this.run(() => update({ ...t,
             steps: t.steps.map((s, i) => i === index ? { ...s, done: check.checked } : s) }));
-          field.createSpan({ text: step.title });
+          field.createSpan({ text: step.title, attr: { dir: "auto" } });
         });
-      }
+      };
+      display();
     }
-    tool(main, "Actions for " + t.title, "more-horizontal", event => this.rowMenu(event, entry));
+    const actions = tool(main, "Actions for " + t.title, "more-horizontal", event => this.rowMenu(event, entry, actions));
+    actions.addClass("td-actions-menu");
     row.oncontextmenu = event => {
       event.preventDefault();
-      this.rowMenu(event, entry);
+      this.rowMenu(event, entry, row);
     };
+    return row;
   }
 
   private renderNotes(parent: HTMLElement, notes: string) {
@@ -389,16 +516,16 @@ export class PlannerView extends ItemView {
     for (const link of notes.matchAll(/\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]/g)) {
       const target = link[1]!;
       el.appendText(notes.slice(offset, link.index));
-      const open = button(el, "Open " + target, "", () => {
+      const open = button(el, "Open " + target, "td-plain td-note-link", () => {
         this.run(() => this.app.workspace.openLinkText(target, this.plugin.store.path, "tab"));
-      }, "td-note-link");
+      });
       open.setText(link[2] ?? target);
       offset = link.index + link[0].length;
     }
     el.appendText(notes.slice(offset));
   }
 
-  private rowMenu(event: MouseEvent, entry: Entry) {
+  private rowMenu(event: MouseEvent, entry: Entry, anchor: HTMLElement) {
     const t = entry.task;
     const menu = new Menu();
     const update = (patch: Partial<Task>) => this.run(() => this.plugin.store.write(entry, [{ ...t, ...patch }]));
@@ -417,6 +544,9 @@ export class PlannerView extends ItemView {
     }
     menu.addSeparator();
     action(menu, t.trash ? "Restore" : "Move to trash", t.trash ? "rotate-ccw" : "trash-2", () => update({ trash: !t.trash }));
-    menu.showAtMouseEvent(event);
+    if (!event.clientX && !event.clientY) {
+      const box = anchor.getBoundingClientRect();
+      menu.showAtPosition({ x: box.left, y: box.bottom }, this.contentEl.doc);
+    } else menu.showAtMouseEvent(event);
   }
 }

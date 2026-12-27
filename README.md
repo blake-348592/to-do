@@ -2,11 +2,11 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.1.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.2.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
-| <img src="docs/today.png" width="650" alt="Today with an expanded checklist, a deadline and a separate evening task"> | <img src="docs/upcoming.png" width="232" alt="Upcoming with a list of dates and an add button for each day"> |
+| <img src="docs/today.png" width="650" alt="Dark theme with the Task lists sidebar, Today, and an expanded checklist"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
 
 ## Try the plugin
 
@@ -14,7 +14,7 @@ Start with a separate vault. A prebuilt installation consists of a folder named 
 
 1. Put the folder in your test vault's plugin directory. The default path is `.obsidian/plugins/to-do/`.
 2. Reload Obsidian. In **Settings → Community plugins**, enable community plugins for this vault, then switch on **To Do**.
-3. Click the checklist in the ribbon or run **To Do: Open planner** in the command palette. On a narrow screen, use the top-left list button to navigate.
+3. Click the checklist in the ribbon or run **To Do: Open planner** in the command palette. Select the current list name to switch lists or projects.
 
 To build a sample vault from this repository, use Node.js 22.18 or later. From the repository root, run
 
@@ -25,14 +25,23 @@ npm run demo
 
 Open `test-vault` as a vault and enable **To Do** there. The demo adds fictional tasks on the first run. Running it again updates the plugin files and keeps your note.
 
+## Make it your own
+
+**Settings → Appearance** controls the planner's theme, accent and fonts. Task titles, steps, notes and quick entry use your text font and size. Menus, list navigation and task details such as dates use the interface font. If you upgraded from 0.1.0, the old plugin accent is ignored. Your planner note needs no conversion.
+
+- **Switch lists** by selecting the list name or running **To Do: Switch list**. Type part of a list or project name and press Enter. Obsidian's Back and Forward actions revisit lists in the same tab.
+- **Dock the lists** with the list icon in the tab header or **To Do: Show task lists**. Drag the Task lists tab to either sidebar. Select a section name to fold or expand it.
+- **Filter** with the search icon or select a tag. Select the tag again to remove it from the filter. Press Escape in the search field to clear and close it.
+- **Set your own shortcuts** in **Settings → Hotkeys**. Search for To Do. The commands for quick entry, filtering, undo and redo apply while the planner is active.
+
 ## Plan a week
 
 - **Capture** in the bottom field of Today. Try `Send proofs tomorrow 2p due in 3 days at 4p #studio`. The preview shows the two dates. Select **Keep wording** to save the phrase literally. Press Enter to save.
-- **Schedule** by opening the task title. Set a start, deadline, evening flag or repeat. Dates and times organize the lists. They do not trigger system notifications.
+- **Schedule** by opening the task title. Set a start, deadline, evening flag or repeat. Press ⌘ Enter on macOS or Ctrl Enter on Windows and Linux to save from a multiline field. Dates and times organize the lists. They do not trigger system notifications.
 - **Organize** by entering a project, such as `Studio / Exhibition`, and a heading, such as `Prints`. Open projects appear in the sidebar. Add space-separated tags to the title and use the filter to combine exact tags with words from titles, notes, projects, headings or steps.
 - **Break down work** with one step per line. Pasted Markdown checkboxes keep their checked state. Select the checklist count on the task to check off individual steps. Use `[[Note]]` links in the notes field to open related material.
 - **Finish** with the checkbox. Completed tasks go to Logbook. Uncheck a task there to reopen it. The task menu can duplicate a task, reschedule it, show it in the note or move it to Trash. Restoring a trashed task keeps its previous state.
-- **Undo** or redo a planner action with the toolbar arrows. A batch or a completion with a repeat counts as one edit. The last 20 changes are available until the note changes elsewhere, you switch planner notes or the plugin reloads.
+- **Undo** or redo a planner action from the tab menu or with the curved arrows beside the search button in wide panes. A batch or a completion with a repeat counts as one edit. The last 20 changes are available until the note changes elsewhere, you switch planner notes or the plugin reloads.
 
 ### Choosing a list
 
@@ -61,7 +70,7 @@ Search for **To Do** to open the planner, show Today or Inbox, add a task, add m
 
 ## Storage and privacy
 
-The first saved task creates `To Do.md` in the vault root. **Settings → To Do** lets you choose a different Markdown path in an existing folder, set the opening list, group Today by project, control date recognition and choose an accent. Changing the path switches notes. It leaves the old note in place. Renaming the planner note in Obsidian while the plugin is enabled updates the path.
+The first saved task creates `To Do.md` in the vault root. **Settings → To Do** lets you choose a different Markdown path in an existing folder, set the opening list, group Today by project and control date recognition. Changing the path switches notes. It leaves the old note in place. Renaming the planner note in Obsidian while the plugin is enabled updates the path.
 
 Only the section between `%% to-do:begin %%` and `%% to-do:end %%` belongs to the planner. A note with missing or duplicate markers is protected from writes. If a different note already uses the default name, choose an unused filename in settings. The plugin does not scan other notes for checkboxes.
 

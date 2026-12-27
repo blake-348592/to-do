@@ -20,8 +20,10 @@ npm run demo
 
 | File | Responsibility |
 | --- | --- |
-| [main.ts](../src/main.ts) | Registers [commands](https://docs.obsidian.md/plugins/ui/commands), settings, the ribbon, view, file events and day rollover. Uses [component cleanup](https://docs.obsidian.md/plugins/guides/lifecycle-management) and queries the workspace for live views. |
+| [main.ts](../src/main.ts) | Registers [commands](https://docs.obsidian.md/plugins/ui/commands), settings, the ribbon, workspace views, file events and day rollover. Uses [component cleanup](https://docs.obsidian.md/plugins/guides/lifecycle-management) and queries the workspace for live views. |
 | [view.ts](../src/view.ts) and [editor.ts](../src/editor.ts) | Render the [planner view](https://docs.obsidian.md/plugins/ui/views), menus and task forms. User input goes into text nodes or form values. |
+| [navigation.ts](../src/navigation.ts) and [lists.ts](../src/lists.ts) | Validate saved destinations and populate the sidebar and list switcher from the same set of counts. |
+| [controls.ts](../src/controls.ts) and [styles.css](../styles.css) | Provide scoped keyboard controls and use Obsidian's [typography](https://docs.obsidian.md/css/typography) and theme variables. |
 | [agenda.ts](../src/agenda.ts) and [tasks.ts](../src/tasks.ts) | Select, group and sort tasks. Validate capture, repeat copies, steps and search filters. |
 | [dates.ts](../src/dates.ts) | Derives today from the device clock. Performs calendar arithmetic at UTC noon to avoid daylight saving offsets. |
 | [notebook.ts](../src/notebook.ts) | Parses only the bounded Markdown section and validates existing data before edits. Compares the original task block with the latest text. |
@@ -35,7 +37,10 @@ npm run demo
 4. Finish the daily task in Today. Find the new copy in Tomorrow, reopen the finished item in Logbook and complete it again. Verify one successor. Move the task to Trash and restore it.
 5. Select text in another test note and run **Create task from selection**. Confirm the link and original selection. Edit the planner note directly and verify the list refreshes. Save a stale editor after changing the same task in the note and check that it refuses the write.
 6. Rename the planner note inside Obsidian. Check the plugin path, then reload the plugin and check that saved tasks are present. Switch to a new path and add the first task to create a separate note.
-7. Test light and dark themes, narrow panes, keyboard navigation and [mobile emulation](https://docs.obsidian.md/plugins/mobile). Check the bottom input clears the navigation bar. Confirm behavior on physical devices before distribution.
+7. With the planner open, change the interface font, text font, font size and accent in Appearance. Check native tags, checkboxes, buttons, title, task text and date controls in light, dark and a community theme. Check that the status bar clears quick entry.
+8. Run **Show task lists**, dock it in a sidebar and switch to a project. Check the active row, Back, Forward and the searchable switcher. Confirm that typing a tag filters tasks, Escape clears it and saving a task returns keyboard focus.
+9. Add more than 160 tasks in a batch. Scroll to the end and edit a task. Check the visible row, scroll position and counts after undo and redo.
+10. In [mobile emulation](https://docs.obsidian.md/plugins/mobile), try a 320-pixel and a 390-pixel viewport. Check the navigation bar, date picker, scrolling form and save button. Confirm behavior on physical devices before distribution.
 
 With the [Obsidian CLI](https://obsidian.md/help/cli) enabled and the demo vault open, run
 

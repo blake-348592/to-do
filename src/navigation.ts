@@ -1,0 +1,51 @@
+import type { Entry } from "./notebook.ts";
+import { belongs, lists } from "./tasks.ts";
+import type { List } from "./tasks.ts";
+
+export interface Destination {
+  list: List;
+  project: string;
+}
+
+export interface Choice extends Destination {
+  name: string;
+  icon: string;
+  count: number;
+  group: "Lists" | "Planning" | "Projects";
+}
+
+export const icons: Record<List, string> = {
+  inbox: "inbox", today: "star", upcoming: "calendar-days", anytime: "layers", someday: "archive",
+  logbook: "history", trash: "trash-2", tomorrow: "sunrise", deadlines: "flag", repeating: "repeat", all: "list"
+};
+
+export function destination(state: unknown, fallback: List): Destination {
+  if (state && typeof state === "object" && "list" in state && typeof state.list === "string" &&
+      Object.prototype.hasOwnProperty.call(lists, state.list)) {
+    const project = state.list === "all" && "project" in state && typeof state.project === "string" ? state.project : "";
+    return { list: state.list as List, project };
+  }
+  return { list: fallback, project: "" };
+}
+
+export function same(a: Destination, b: Destination): boolean {
+  return a.list === b.list && a.project === b.project;
+}
+
+// The dock and the quick switcher share ordering, counts and project names.
+export function choices(entries: Entry[], today: string): Choice[] {
+  const result: Choice[] = [];
+  const projects = new Map<string, number>();
+  for (const { task } of entries) {
+    if (task.project && !task.done && !task.trash) projects.set(task.project, (projects.get(task.project) ?? 0) + 1);
+  }
+  for (const list of Object.keys(lists) as List[]) {
+    const count = entries.reduce((n, e) => n + Number(belongs(e.task, list, today)), 0);
+    const group = ["tomorrow", "deadlines", "repeating", "all"].includes(list) ? "Planning" : "Lists";
+    result.push({ list, project: "", name: lists[list], icon: icons[list], group, count });
+  }
+  for (const [project, count] of projects) {
+    result.push({ list: "all", project, name: project, icon: "folder", group: "Projects", count });
+  }
+  return result;
+}

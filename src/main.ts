@@ -1,15 +1,18 @@
-import { Notice, Plugin, PluginSettingTab, normalizePath } from "obsidian";
+import { Notice, Platform, Plugin, PluginSettingTab, normalizePath } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import { localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { checkPath, message } from "./notebook.ts";
+import { ListPicker, ListsView, LISTS_VIEW } from "./lists.ts";
+import { destination } from "./navigation.ts";
+import type { Destination } from "./navigation.ts";
 import { Store } from "./store.ts";
 import { draft, lists } from "./tasks.ts";
 import type { List } from "./tasks.ts";
 import { PlannerView, VIEW_TYPE } from "./view.ts";
 
 const initial = {
-  note: "To Do.md", openList: "today", parseDates: true, groupToday: false, accent: "mint"
+  note: "To Do.md", openList: "today" as List, parseDates: true, groupToday: false
 };
 
 function readSettings(raw: unknown) {
@@ -17,13 +20,10 @@ function readSettings(raw: unknown) {
   if (!raw || typeof raw !== "object") return settings;
   if ("note" in raw && typeof raw.note === "string") settings.note = raw.note;
   if ("openList" in raw && typeof raw.openList === "string" && Object.prototype.hasOwnProperty.call(lists, raw.openList)) {
-    settings.openList = raw.openList;
+    settings.openList = raw.openList as List;
   }
   if ("parseDates" in raw && typeof raw.parseDates === "boolean") settings.parseDates = raw.parseDates;
   if ("groupToday" in raw && typeof raw.groupToday === "boolean") settings.groupToday = raw.groupToday;
-  if ("accent" in raw && typeof raw.accent === "string" && ["mint", "blue", "orange", "theme"].includes(raw.accent)) {
-    settings.accent = raw.accent;
-  }
   return settings;
 }
 
@@ -42,9 +42,7 @@ class Preferences extends PluginSettingTab {
       { name: "Opening list", control: { type: "dropdown", key: "openList", options: lists } },
       { name: "Recognize dates in quick entry", desc: "Try tomorrow at 2pm due next Friday.",
         control: { type: "toggle", key: "parseDates" } },
-      { name: "Group today by project", control: { type: "toggle", key: "groupToday" } },
-      { name: "Accent", control: { type: "dropdown", key: "accent",
-        options: { mint: "Mint", blue: "Blue", orange: "Orange", theme: "Use theme" } } }
+      { name: "Group today by project", control: { type: "toggle", key: "groupToday" } }
     ];
   }
 
@@ -58,21 +56,38 @@ class Preferences extends PluginSettingTab {
 export default class ToDoPlugin extends Plugin {
   override settings = { ...initial };
   store!: Store;
+  current: Destination = destination(null, initial.openList);
   private pending?: number;
   private today = localDay();
 
   override async onload() {
     this.settings = readSettings(await this.loadData());
+    this.current = destination(null, this.settings.openList);
     this.store = new Store(this.app, () => this.settings.note, () => this.updateViews());
     this.register(() => {
       this.store.close();
       window.clearTimeout(this.pending);
     });
     this.registerView(VIEW_TYPE, leaf => new PlannerView(leaf, this));
+    this.registerView(LISTS_VIEW, leaf => new ListsView(leaf, this));
     this.addRibbonIcon("list-checks", "Open task planner", () => this.open());
     this.addCommand({ id: "open", name: "Open planner", callback: () => this.open() });
-    this.addCommand({ id: "today", name: "Show today", callback: () => this.open("today") });
-    this.addCommand({ id: "inbox", name: "Show inbox", callback: () => this.open("inbox") });
+    this.addCommand({ id: "show-lists", name: "Show task lists", callback: () => this.showLists() });
+    this.addCommand({ id: "switch-list", name: "Switch list", callback: () => this.pickList() });
+    const plannerCommand = (id: string, name: string, run: (view: PlannerView) => void, enabled = () => true) => {
+      this.addCommand({ id, name, checkCallback: checking => {
+        const view = this.app.workspace.getActiveViewOfType(PlannerView);
+        if (!view || !enabled()) return false;
+        if (!checking) run(view);
+        return true;
+      } });
+    };
+    plannerCommand("filter", "Filter current list", view => view.showFilter());
+    plannerCommand("quick-entry", "Focus quick entry", view => view.focusEntry());
+    plannerCommand("undo", "Undo task change", view => view.changeHistory(), () => this.store.history.canUndo);
+    plannerCommand("redo", "Redo task change", view => view.changeHistory(true), () => this.store.history.canRedo);
+    this.addCommand({ id: "today", name: "Show today", callback: () => this.open({ list: "today", project: "" }) });
+    this.addCommand({ id: "inbox", name: "Show inbox", callback: () => this.open({ list: "inbox", project: "" }) });
     this.addCommand({ id: "add-task", name: "Add task", callback: () => {
       new TaskEditor(this, draft("inbox", localDay())).open();
     } });
@@ -98,6 +113,9 @@ export default class ToDoPlugin extends Plugin {
     this.addSettingTab(new Preferences(this));
 
     const { workspace, vault } = this.app;
+    this.registerEvent(workspace.on("active-leaf-change", leaf => {
+      if (leaf?.view instanceof PlannerView) this.select(leaf.view.target);
+    }));
     const changed = (path: string) => {
       if (path !== this.store.path) return;
       window.clearTimeout(this.pending);
@@ -141,24 +159,50 @@ export default class ToDoPlugin extends Plugin {
   }
 
   updateViews() {
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      if (leaf.view instanceof PlannerView) leaf.view.refresh();
+    for (const type of [VIEW_TYPE, LISTS_VIEW]) {
+      for (const { view } of this.app.workspace.getLeavesOfType(type)) {
+        if (view instanceof PlannerView || view instanceof ListsView) view.refresh();
+      }
     }
   }
 
-  private open(list?: List) {
-    void this.activate(list).catch((error: unknown) => new Notice(message(error)));
+  select(target: Destination) {
+    this.current = target;
+    for (const { view } of this.app.workspace.getLeavesOfType(LISTS_VIEW)) {
+      if (view instanceof ListsView) view.highlight();
+    }
   }
 
-  private async activate(list?: List) {
+  showLists() {
+    void this.app.workspace.ensureSideLeaf(LISTS_VIEW, "left", { reveal: true })
+      .catch((error: unknown) => new Notice(message(error)));
+  }
+
+  pickList() {
+    new ListPicker(this, target => this.open(target)).open();
+  }
+
+  open(target?: Destination) {
+    void this.activate(target).catch((error: unknown) => new Notice(message(error)));
+  }
+
+  private async activate(target?: Destination) {
     const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const recent = workspace.getMostRecentLeaf();
+    let leaf = recent?.view instanceof PlannerView ? recent : workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) {
       leaf = workspace.getLeaf("tab");
-      await leaf.setViewState({ type: VIEW_TYPE, active: true });
+      await leaf.setViewState({ type: VIEW_TYPE, active: true, state: target && { list: target.list, project: target.project } });
     }
     await workspace.revealLeaf(leaf);
-    if (list && leaf.view instanceof PlannerView) leaf.view.navigate(list);
+    if (leaf.view instanceof PlannerView) {
+      if (target) await leaf.view.navigate(target);
+      this.select(leaf.view.target);
+    }
+    if (Platform.isMobile && leaf.getRoot() === workspace.rootSplit) {
+      workspace.leftSplit.collapse();
+      workspace.rightSplit.collapse();
+    }
     await this.store.refresh();
   }
 }
