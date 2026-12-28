@@ -2,17 +2,17 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.9.0** is a private release candidate for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.9.1** supports Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
 | <img src="docs/today.png" width="650" alt="Dark theme with the Task lists sidebar, Today, and an expanded checklist"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
 
-See [what changed in 0.9.0](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
+See [what changed in 0.9.1](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
 
 ## Try the plugin
 
-Start with a separate vault. Unzip the test package to get a folder named `to-do` containing `main.js`, `manifest.json` and `styles.css`.
+Start with a separate vault. Download `main.js`, `manifest.json` and `styles.css` from the [0.9.1 release](https://github.com/blake-348592/to-do/releases/tag/0.9.1) and place the three files in a folder named `to-do`.
 
 1. Put the folder in your test vault's plugin directory. The default path is `.obsidian/plugins/to-do/`.
 2. Reload Obsidian. In **Settings → Community plugins**, enable community plugins for this vault, then switch on **To Do**.
@@ -54,7 +54,7 @@ Set **Settings → To Do → Daily note heading** to the text of a unique headin
 
 ### Tasks from other notes
 
-Turn on **Settings → To Do → Discover tasks in notes**. By default, all visible Markdown folders are eligible. Limit the search with **Included folders** and **Excluded folders**, using comma-separated paths such as `Work, Home/Projects`. Exclusions also apply to daily notes. The dedicated planner and configured daily template are skipped. Daily notes are included separately when Today capture uses them.
+Discovery is off by default. Turn on **Settings → To Do → Discover tasks in notes** to include other Markdown notes. With no included folders specified, discovery searches all visible folders. Limit the search with **Included folders** and **Excluded folders**, using comma-separated paths such as `Work, Home/Projects`. Exclusions also apply to daily notes. The dedicated planner and configured daily template are skipped. Daily notes are included separately when Today capture uses them. With discovery off, To Do looks for daily notes only in the configured folder and at the depth required by its date format. Turn off both options to skip folder scans.
 
 Run **To Do: Show tasks from notes** to see open checkboxes grouped by path. Select the filename beneath a task to jump to its line. Changes in the original note update the planner. Use **Refresh tasks from notes** after changing Daily notes settings or to rebuild the index.
 
@@ -62,7 +62,7 @@ Standard `[ ]`, `[x]` and `[X]` list items are supported, including nested tasks
 
 ### Recovering an edit
 
-- If another editor changes a note while you rename a task, copy the unsaved title from the planner before closing the tab. Select **Reload tasks**, check the latest text and reapply the change. Quick entry keeps its text when a save fails.
+- If another editor changes a note while you rename a task, choose **Select unsaved title**, then use your device’s **Copy** command before closing the tab. To Do has no direct clipboard access. Select **Reload tasks**, check the latest text and reapply the change. Quick entry keeps its text when a save fails.
 - If a note is unavailable, restore access or let sync finish, then select **Reload tasks**. For an open note that differs from disk, review both copies before saving. A stale undo cannot overwrite a newer version.
 - If the remembered planner disappears, restore the note or select its current path in settings. **Create empty planner** starts a blank note at the missing path. It cannot recover the old tasks. For invalid planner markup, use **Review planner note** and check the reported line or section markers.
 
@@ -136,4 +136,4 @@ The in-memory index references the text of notes that contain tasks. Undo checks
 
 Tasks, including Trash, remain readable in the vault after disabling To Do. The plugin stores preferences through Obsidian, remembers the last planner path in vault-specific local storage on this device and keeps undo history in memory. It uses no network services, account, telemetry or paid features. Your own vault sync and backup settings apply.
 
-See [Development and testing](docs/DEVELOPMENT.md) for implementation notes and checks. The [license](LICENSE) reserves all rights for this private release candidate.
+See [Development and testing](docs/DEVELOPMENT.md) for implementation notes and checks. To Do is distributed under the [MIT license](LICENSE).

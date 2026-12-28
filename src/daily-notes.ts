@@ -29,11 +29,13 @@ export class DailyNotes {
     return before !== JSON.stringify([this.config, this.error]);
   }
 
-  get template() { return this.config.template; }
+  get scanFolder() { return this.error ? undefined : this.paths.scanFolder; }
 
-  dayFor(path: string) { return this.error ? "" : this.paths.date(path); }
+  get template(): string { return this.config.template; }
 
-  path(day: string, planner: string) {
+  dayFor(path: string): string { return this.error ? "" : this.paths.date(path); }
+
+  path(day: string, planner: string): string {
     if (this.error) throw new Error(this.error);
     const path = this.paths.path(day);
     if (path === planner) throw new Error("Choose separate paths for the daily note and the planner note.");

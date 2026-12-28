@@ -12,7 +12,9 @@ for (const [version, saved] of [
     includeFolders: "Projects", excludeFolders: "Projects/Archive" }],
   ["0.4.0", { ...base, welcomed: true, dailyHeading: "Open work", todayToDaily: true, discover: false }],
   ["0.5.0", { ...base, welcomed: true, dailyHeading: "Plan", todayToDaily: false, discover: true,
-    sortByTime: false, includeFolders: "Work", excludeFolders: "Templates" }]
+    sortByTime: false, includeFolders: "Work", excludeFolders: "Templates" }],
+  ["0.9.0", { ...base, welcomed: true, dailyHeading: "Inbox", todayToDaily: true, discover: true,
+    sortByTime: false, includeFolders: "Projects, Work", excludeFolders: "Projects/Archive" }]
 ]) {
   test("upgrade from " + version + " retains the original planner and chosen settings", () => {
     const settings = readSettings(saved);

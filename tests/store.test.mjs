@@ -20,7 +20,7 @@ function session(t) {
   globalThis.window = globalThis;
   const files = new Map(), local = new Map(), views = [];
   const add = (path, text) => {
-    const file = { path, text };
+    const file = { path, text, extension: "md" };
     files.set(file.path, file);
     return file;
   };
@@ -33,7 +33,8 @@ function session(t) {
     metadataCache: { getFileCache: () => null },
     vault: {
       getFileByPath: get, getAbstractFileByPath: get,
-      getMarkdownFiles: () => [...files.values()],
+      getRoot: () => ({ children: [...files.values()].filter(file => !file.path.includes("/")) }),
+      getFolderByPath: () => null,
       configDir: ".obsidian", adapter: { exists: async () => false },
       read: async file => file.text,
       cachedRead: async file => file.text,
@@ -179,4 +180,26 @@ test("Today checks the displayed path, heading and capture preference at write t
     await assert.rejects(store.addToDaily(task("Retain"), day, path), /settings changed/);
     assert.equal(file.text, "## Tasks\n");
   }
+});
+
+test("daily-only scans read dates and skip prose, templates and other notes", async t => {
+  const { app, store, add, options } = session(t);
+  options.discover = false;
+  const day = add("2028-02-29.md", "- [ ] Leap day");
+  const prose = add("2028-02-28.md", "Journal");
+  add("2027-02-29.md", "- [ ] Invalid date");
+  add("2028-02-27.md", "- [ ] Template");
+  add("Personal.md", "- [ ] Outside scope");
+  const reads = [];
+  app.vault.adapter = { exists: async () => true, read: async () => '{"template":"2028-02-27"}' };
+  app.metadataCache.getFileCache = file => file === prose ? {} : null;
+  app.vault.cachedRead = async file => { reads.push(file.path); return file.text; };
+  await store.rescan();
+  assert.deepEqual(reads, [day.path]);
+  assert.deepEqual(store.index.entries().map(e => e.task.title), ["Leap day"]);
+  options.todayToDaily = false;
+  app.vault.getRoot = () => assert.fail("Planner-only mode must not walk folders");
+  await store.rescan();
+  assert.deepEqual(store.index.entries(), []);
+  assert.deepEqual(reads, [day.path]);
 });

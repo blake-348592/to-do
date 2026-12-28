@@ -1,3 +1,4 @@
+import type { TAbstractFile, TFile, TFolder, Vault } from "obsidian";
 import { markdownLines } from "./markdown.ts";
 import { scheduleOf, updateSchedule } from "./schedule.ts";
 import type { Task } from "./tasks.ts";
@@ -21,9 +22,61 @@ export interface Scope {
   excludeFolders: string;
 }
 
+function folders(value: string) {
+  return value.split(",").map(s => s.trim().replace(/^\/+|\/+$/g, "")).filter(Boolean);
+}
+
+function isFolder(entry: TAbstractFile): entry is TFolder {
+  return "children" in entry;
+}
+
+function isMarkdown(entry: TAbstractFile): entry is TFile {
+  return "extension" in entry && /\.md$/i.test(entry.path);
+}
+
+interface DailyFolder {
+  folder: string;
+  levels: Array<(name: string) => boolean>;
+}
+
+// Walk explicit discovery roots first. The separate daily pass only needs the
+// depth of the configured date pattern. Overlapping folders are visited once.
+export function sourceFiles(vault: Vault, scope: Scope, daily?: DailyFolder): TFile[] {
+  const excluded = folders(scope.excludeFolders);
+  const skip = (path: string) => path.split("/").some(p => p.startsWith(".")) ||
+    excluded.some(folder => path === folder || path.startsWith(folder + "/"));
+  const visited = new Set<TFolder>();
+  const notes: TFile[] = [];
+  const walk = (path: string, levels?: DailyFolder["levels"]) => {
+    if (skip(path)) return;
+    const root = path ? vault.getFolderByPath(path) : vault.getRoot();
+    if (!root) return;
+    const stack = [{ folder: root, level: 0 }];
+    while (stack.length) {
+      const current = stack.pop()!;
+      if (visited.has(current.folder)) continue;
+      visited.add(current.folder);
+      for (const child of current.folder.children) {
+        if (isFolder(child)) {
+          if ((!levels || levels[current.level]?.(child.name)) && !skip(child.path)) {
+            stack.push({ folder: child, level: current.level + 1 });
+          }
+        } else if ((!levels || current.level === levels.length) && isMarkdown(child)) {
+          notes.push(child);
+        }
+      }
+    }
+  };
+  if (scope.discover) {
+    const include = folders(scope.includeFolders);
+    for (const path of include.length ? include : [""]) walk(path);
+  }
+  if (daily) walk(daily.folder, daily.levels);
+  return notes;
+}
+
 export function inScope(path: string, planner: string, scope: Scope, daily = false) {
   if ((!scope.discover && !daily) || path === planner || !/\.md$/i.test(path) || path.split("/").some(p => p.startsWith("."))) return false;
-  const folders = (value: string) => value.split(",").map(s => s.trim().replace(/^\/+|\/+$/g, "")).filter(Boolean);
   const within = (folder: string) => path.startsWith(folder + "/");
   const include = folders(scope.includeFolders);
   return (daily || !include.length || include.some(within)) && !folders(scope.excludeFolders).some(within);

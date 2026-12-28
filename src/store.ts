@@ -4,7 +4,7 @@ import { History, blankNote, change, checkPath, difference, message, readNote, r
 import { appendDaily } from "./daily.ts";
 import { DailyNotes } from "./daily-notes.ts";
 import { NoteIndex } from "./indexer.ts";
-import { inScope, patchSource } from "./sources.ts";
+import { inScope, patchSource, sourceFiles } from "./sources.ts";
 import type { Scope, SourcePatch } from "./sources.ts";
 import { moved, reorder } from "./moves.ts";
 import type { Move } from "./moves.ts";
@@ -42,11 +42,15 @@ export class Store {
       notify();
     };
     this.daily = new DailyNotes(app);
-    this.index = new NoteIndex(app, path => {
+    const files = () => {
+      const settings = scope();
+      return sourceFiles(app.vault, settings, settings.todayToDaily ? this.daily.scanFolder : undefined);
+    };
+    this.index = new NoteIndex(app, files, path => {
       const settings = scope();
       if (path === this.daily.template) return false;
       return inScope(path, this.path, settings, settings.todayToDaily && !!this.daily.dayFor(path));
-    }, path => this.daily.dayFor(path), this.notify, file => this.editor(file)?.getValue());
+    }, (path): string => this.daily.dayFor(path), this.notify, file => this.editor(file)?.getValue());
   }
 
   close() {

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { performance } from "node:perf_hooks";
 import { agenda } from "../src/agenda.ts";
+import { sourceFiles } from "../src/sources.ts";
 import { NoteIndex } from "../src/indexer.ts";
 import { choices } from "../src/navigation.ts";
 import { readNote } from "../src/notebook.ts";
@@ -9,15 +10,17 @@ import { addDays } from "../src/dates.ts";
 globalThis.window = globalThis;
 const day = "2026-10-01";
 const files = Array.from({ length: 300 }, (_, i) => ({
+  extension: "md",
   path: "Projects/Plan " + i + ".md",
   text: Array.from({length: 40}, (_, j) => "- [ ] Review " + (i * 40 + j) + " #studio").join("\n")
 }));
 const markers = files[0].text.split("\n").map((_, line) => ({ task: " ", position: { start: { line } } }));
 const app = {
-  vault: { getMarkdownFiles: () => files, cachedRead: async file => file.text },
+  vault: { getFolderByPath: () => ({ children: files }), cachedRead: async file => file.text },
   metadataCache: { getFileCache: () => ({ listItems: markers }) }
 };
-const index = new NoteIndex(app, () => true, () => day, () => {});
+const scope = { discover: true, includeFolders: "Projects", excludeFolders: "" };
+const index = new NoteIndex(app, () => sourceFiles(app.vault, scope), () => true, () => day, () => {});
 const planner = ["%% to-do:begin %%", ...Array.from({ length: 12000 }, (_, i) => {
   const data = { id: String(i + 1), start: addDays(day, i % 365), project: "Project " + (i % 15) };
   return "- [ ] Task " + i + " %%to-do " + JSON.stringify(data) + "%%";

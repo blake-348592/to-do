@@ -11,13 +11,12 @@ test("discovery skips excluded paths and cached prose, deduplicates updates and 
   const reads = [];
   const app = {
     vault: {
-      getMarkdownFiles: () => files,
       cachedRead: async file => { reads.push(file.path); return "- [ ] Read"; }
     },
     metadataCache: {getFileCache: file => file.path.endsWith("Prose.md") ? {} : cache}
   };
   let updates = 0;
-  const index = new NoteIndex(app,path => !path.startsWith("Hidden/"),() => "",() => updates++);
+  const index = new NoteIndex(app,() => files,path => !path.startsWith("Hidden/"),() => "",() => updates++);
   t.after(() => { index.close(); delete globalThis.window; });
   await index.scan();
   assert.deepEqual(reads,["A/Task.md","B/Task.md"]);
@@ -43,7 +42,7 @@ test("a late read cannot restore a stale task after editing or replacing the fil
     vault: {cachedRead: () => new Promise(resolve => reads.push(resolve))},
     metadataCache: {getFileCache: () => cache}
   };
-  const index = new NoteIndex(app,() => true,() => "",() => {});
+  const index = new NoteIndex(app,() => [file],() => true,() => "",() => {});
   t.after(() => { index.close(); delete globalThis.window; });
   const a = index.read(file);
   index.update(file.path,"- [ ] New",cache);
@@ -65,11 +64,11 @@ test("unchanged scans and repeated metadata skip redraws while corrected lines a
   const file = {path:"Tasks.md"};
   const text = "- [ ] First\n- [ ] Second";
   const app = {
-    vault: {getMarkdownFiles: () => [file], cachedRead: async () => text},
+    vault: {cachedRead: async () => text},
     metadataCache: {getFileCache: () => cache}
   };
   let day = "2026-12-27", updates = 0;
-  const index = new NoteIndex(app, () => true, () => day, () => updates++);
+  const index = new NoteIndex(app, () => [file], () => true, () => day, () => updates++);
   t.after(() => { index.close(); delete globalThis.window; });
   await index.scan();
   index.flush();
@@ -97,7 +96,7 @@ test("fresh metadata after a move can reuse uncached rows only if every position
   globalThis.window = globalThis;
   const file = {path:"New/Plan.md"};
   const text = "- [ ] First\n- [ ] Second";
-  const index = new NoteIndex({}, () => true, () => "", () => {});
+  const index = new NoteIndex({}, () => [], () => true, () => "", () => {});
   t.after(() => { index.close(); delete globalThis.window; });
   index.update(file.path, text);
   const first = index.entries();

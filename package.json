@@ -1,9 +1,9 @@
 {
   "name": "to-do",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "To Do, a Markdown task planner for Obsidian.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18.0"

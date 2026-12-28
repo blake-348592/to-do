@@ -1,12 +1,31 @@
-# To Do 0.9.0
+# To Do 0.9.1
 
-Private release candidate for Obsidian 1.13.0 and later. The [installation guide](../README.md#try-the-plugin) explains how to try it in a separate vault. Back up the vault before upgrading. Keep your notes and saved plugin settings. Replace only the three installation files.
+To Do 0.9.1 supports Obsidian 1.13.0 and later. It keeps the 0.9.0 task format, preferences and Today destination. There is no data migration.
 
-## Release candidate
+## Changes in 0.9.1
 
-The 0.9.0 package includes the 0.5.0 changes below. It releases cached search text when a filter closes and avoids a redundant redraw if the first metadata update after a file move matches the parsed rows. The task format and settings require no migration.
+- Folder scans start in the folders you select and skip excluded subfolders. With discovery off, Today checks just the configured daily folder and date levels. Turn off Today capture to daily notes as well to skip folder scans.
+- If a rename conflicts with another edit, **Select unsaved title** highlights the draft. Use your device’s **Copy** command to keep it. The plugin no longer accesses the clipboard.
+- Quick entry stays mounted as the pane changes height. Mobile controls, drag handles and inline editing respond directly to the current view state.
+- Daily Notes uses explicit date and time types and checks the calendar functions provided by Obsidian.
+- To Do now uses the [MIT license](../LICENSE). The [build workflow](../.github/workflows/check.yml) produces GitHub attestations for all three installation files after a successful build on `main`. See [verification instructions](DEVELOPMENT.md#packaging).
 
-To upgrade, disable To Do in a test vault, copy `main.js`, `manifest.json` and `styles.css` into the existing `to-do` folder, then enable it. Keep the existing `data.json`. For rollback, apply the same steps with the 0.5.0 files. Keep backups of the notes and settings before testing either build.
+## Upgrade from 0.9.0
+
+Back up the vault and disable To Do. Download `main.js`, `manifest.json` and `styles.css` from [release 0.9.1](https://github.com/blake-348592/to-do/releases/tag/0.9.1). Replace only those files in the existing `to-do` plugin folder. Leave `data.json` and all notes in place, then re-enable To Do. To roll back, repeat these steps with the [0.9.0 files](https://github.com/blake-348592/to-do/releases/tag/0.9.0). For a new installation, see the [installation guide](../README.md#try-the-plugin).
+
+## Checks for 0.9.1
+
+| Area | Result |
+| --- | --- |
+| Build | 97 automated tests, Obsidian lint rules, production build and type checks against the 1.13.0 and 1.16.0 APIs. The dependency audit found no known vulnerabilities. |
+| Daily Notes | The date code passed type-aware lint with and without Moment’s transitive declarations. Nested dates, leap days, exclusions and planner-only mode have automated coverage. |
+| Desktop | Upgraded a test vault in Obsidian 1.16.2 on macOS. Verified 18 tasks with selected folders, 10 with daily notes only and 8 with both options off. Tested draft recovery and **Back to top** with more than 12,000 tasks. |
+| Mobile emulation | Rotated between 320 × 640 and 740 × 325 with a draft selected. Text, selection and focus survived. Today capture and undo restored the daily note byte for byte. |
+
+## Changes in 0.9.0
+
+The 0.9.0 release includes the 0.5.0 changes below. It releases cached search text when a filter closes and avoids a redundant redraw if the first metadata update after a file move matches the parsed rows.
 
 ## Changes in 0.5.0
 
@@ -15,7 +34,7 @@ To upgrade, disable To Do in a test vault, copy `main.js`, `manifest.json` and `
 - Short windows scroll the quick-entry area with the task list. Narrow panes have undo and redo controls. The task editor offers shortcuts for common start dates and deadlines.
 - Each list and project holds its own draft while the tab is open. Today keeps the daily note as the default and allows a single capture to the planner note.
 
-## Checks completed
+## Earlier checks for 0.9.0
 
 | Area | Evidence |
 | --- | --- |
@@ -38,7 +57,7 @@ A single test vault contained 12,018 tasks. In All open, load six additional bat
 
 The separate Node benchmark uses 12,000 planner tasks and 12,000 source tasks. In sample runs it retained 9.6 MiB in 0.5.0 and 8.4 MiB after clearing the filter in 0.9.0. These numbers cover synthetic task processing and exclude the Obsidian interface.
 
-## Before public distribution
+## Remaining device and integration checks
 
 Use a disposable vault with backups. Record host, device and plugin versions for each run.
 
@@ -47,4 +66,3 @@ Use a disposable vault with backups. Record host, device and plugin versions for
 - [ ] Run Obsidian Sync on two test devices. Edit the same task and different tasks, go offline, reconnect and verify conflict recovery with both copies. The automated tests simulate competing writers on one vault. They cannot predict remote conflict resolution.
 - [ ] Measure cold launch, memory and battery on real mobile hardware with 10,000 or more tasks. Compare against the same vault with the plugin disabled.
 - [ ] Enable Tasks, Dataview, Templater and Periodic Notes individually and together. Confirm their own commands, queries, templates and recurring task actions in the shared vault. Avoid duplicate daily note creation.
-- [ ] Confirm the distribution license with the owner. Recheck directory name and ID availability, policies and release assets before any public submission.

@@ -190,8 +190,13 @@ export class PlannerView extends ItemView {
       const active = this.contentEl.querySelector<HTMLElement>(":focus");
       this.scroll = pane;
       this.contentEl.toggleClass("td-short", short);
+      // Keep the quick-entry field mounted when the keyboard changes the
+      // available height. Only the list moves below the capture bar.
+      const target = short ? this.contentEl : page;
+      target.append(this.welcome, this.rows);
+      if (active && this.rows.contains(active)) active.focus({ preventScroll: true });
       this.renderTasks();
-      if (active?.isConnected) active.scrollIntoView({ block: "nearest" });
+      this.contentEl.querySelector(":focus")?.scrollIntoView({ block: "nearest" });
     });
     this.sizeObserver.observe(this.contentEl);
     this.refresh();
@@ -203,7 +208,7 @@ export class PlannerView extends ItemView {
     this.quick.clear();
     this.searchText = undefined;
     this.sizeObserver?.disconnect();
-    this.contentEl.removeClass("td-short");
+    this.contentEl.removeClass("td-short", "td-notes-list", "td-show-jump", "td-history-available");
     window.clearTimeout(this.filterTimer);
     this.observer?.disconnect();
     this.contentEl.empty();
@@ -417,6 +422,7 @@ export class PlannerView extends ItemView {
     this.prompt.readOnly = draft.saving;
     this.submit.setButtonText(draft.saving ? "Saving…" : "Add").setDisabled(draft.saving || !draft.text.trim());
     this.destinationMenu.hidden = !this.canChoose();
+    this.location.toggleClass("td-selectable", !this.destinationMenu.hidden);
     this.destinationMenu.disabled = draft.saving;
     this.preview.disabled = draft.saving;
     this.prompt.placeholder = this.dailyEntry() ? "Add to today’s daily note…" : "Add a task…";
@@ -498,6 +504,7 @@ export class PlannerView extends ItemView {
     this.redo.disabled = this.mobileRedo.disabled = !this.plugin.store.history.canRedo;
     const notes = this.target.list === "notes";
     this.contentEl.toggleClass("td-notes-list", notes);
+    this.contentEl.toggleClass("td-history-available", !this.undo.disabled || !this.redo.disabled);
     this.prompt.form!.hidden = notes;
     this.location.hidden = notes;
     this.contentEl.querySelector<HTMLElement>(".td-new")!.hidden = notes;
@@ -537,18 +544,15 @@ export class PlannerView extends ItemView {
     }
     for (const draft of this.drafts) {
       const path = draft.entry.task.sourcePath ?? draft.path;
-      panel.createDiv({ text: "The task in " + path + " changed. Copy your unsaved title before closing this tab." });
+      panel.createDiv({ text: "The task in " + path + " changed. Select your unsaved title and use Copy on your device before closing this tab." });
       const line = panel.createDiv({ cls: "td-draft" });
       const field = new TextComponent(line).setValue(draft.text).inputEl;
       field.readOnly = true;
       field.setAttr("aria-label", "Unsaved title");
       field.onfocus = () => field.select();
-      tool(line, "Copy unsaved title", "copy", () => {
+      tool(line, "Select unsaved title", "text-select", () => {
+        field.focus();
         field.select();
-        this.run(async () => {
-          await navigator.clipboard.writeText(draft.text);
-          new Notice("Title copied.");
-        });
       });
       tool(line, "Dismiss unsaved title", "x", () => {
         this.drafts.delete(draft);
@@ -593,6 +597,7 @@ export class PlannerView extends ItemView {
     this.windowRange = rowWindow(previousRange, total, direction);
     const { first, end } = this.windowRange;
     this.jump.hidden = first === 0;
+    this.contentEl.toggleClass("td-show-jump", !this.jump.hidden);
     // Preserve the viewport against variable title heights and expanded details
     // when retiring old rows or prepending the preceding page.
     const top = this.scroll.getBoundingClientRect().top;
@@ -802,6 +807,7 @@ export class PlannerView extends ItemView {
   }
 
   private renderRename(parent: HTMLElement, key: string, edit: TitleEdit) {
+    parent.closest(".td-row")?.addClass("td-renaming");
     const form = parent.createEl("form", { cls: "td-inline" });
     const field = new TextComponent(form).setValue(edit.text).onChange(value => { edit.text = value; }).inputEl;
     field.setAttrs({ "aria-label": "Task title", enterkeyhint: "done", autocomplete: "off", dir: "auto" });
@@ -851,6 +857,7 @@ export class PlannerView extends ItemView {
     const row = parent.createDiv({ cls: "td-row" });
     row.dataset.key = key;
     if (!t.done && !t.trash && !this.edits.has(key)) {
+      row.addClass("td-movable");
       const grip = icon(row, "grip-vertical", "td-grip");
       setTooltip(grip, "Drag to move");
       this.plugin.drag.grip(grip, row, entry);

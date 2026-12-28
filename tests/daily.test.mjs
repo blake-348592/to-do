@@ -10,6 +10,14 @@ const day = "2028-02-29";
 const task = capture("Review #art",draft("today",day),day);
 const paths = options => new DailyPaths(moment, dailyConfig(options));
 
+test("the calendar boundary rejects unavailable or incomplete date libraries", () => {
+  const partial = Object.assign(() => ({}), { fn: { format() {}, clone() {}, add() {} } });
+  for (const value of [undefined, {}, () => null, partial]) {
+    assert.throws(() => new DailyPaths(value, dailyConfig({})), /date library/);
+  }
+  assert.match(paths({}).expand("{{time:HH:mm}}", day), /^\d{2}:\d{2}$/);
+});
+
 test("daily paths match specific calendar dates, nested folders and templates", () => {
   const base = paths({});
   assert.equal(base.path(day),"2028-02-29.md");

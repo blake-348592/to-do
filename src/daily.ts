@@ -1,4 +1,3 @@
-import type { moment } from "obsidian";
 import { validDay } from "./dates.ts";
 import { headings } from "./markdown.ts";
 import { checkPath } from "./notebook.ts";
@@ -26,18 +25,54 @@ export function dailyConfig(raw: unknown): DailyConfig {
   return { folder, format, template: template ? template + ".md" : "" };
 }
 
+// Only the calendar operations used by Daily Notes cross the host API boundary.
+interface CalendarDate {
+  isValid(): boolean;
+  format(pattern: string): string;
+  clone(): CalendarDate;
+  add(count: number, unit: "day" | "month" | "year"): CalendarDate;
+}
+
+interface DailyClock {
+  (): CalendarDate;
+  (value: string, pattern: string, strict: true): CalendarDate;
+}
+
+// Some review environments load Obsidian's declarations without Moment's
+// transitive types. Check the public Moment prototype at the API boundary.
+function isDailyClock(value: unknown): value is DailyClock {
+  if (typeof value !== "function" || !("fn" in value)) return false;
+  const fn = value.fn;
+  return !!fn && typeof fn === "object" &&
+    "isValid" in fn && typeof fn.isValid === "function" &&
+    "format" in fn && typeof fn.format === "function" &&
+    "clone" in fn && typeof fn.clone === "function" &&
+    "add" in fn && typeof fn.add === "function";
+}
+
 export class DailyPaths {
-  private clock: typeof moment;
+  private clock: DailyClock;
   private config: DailyConfig;
   private prefix: string;
 
-  constructor(clock: typeof moment, config: DailyConfig) {
+  constructor(clock: unknown, config: DailyConfig) {
+    if (!isDailyClock(clock)) throw new Error("Obsidian’s date library is unavailable.");
     this.clock = clock;
     this.config = config;
     this.prefix = config.folder ? config.folder + "/" : "";
   }
 
-  date(path: string) {
+  get scanFolder() {
+    const levels = this.config.format.split("/").slice(0, -1).map(pattern => {
+      // Only prune by tokens that can be parsed on their own. Localized names,
+      // literals and other combinations are checked against the complete path.
+      const numeric = /^(?:YYYY|YY|MM|YYYY-MM)$/.test(pattern);
+      return (name: string) => !numeric || this.clock(name, pattern, true).isValid();
+    });
+    return { folder: this.config.folder, levels };
+  }
+
+  date(path: string): string {
     if (!path.startsWith(this.prefix) || !path.endsWith(".md") || path === this.config.template) return "";
     const name = path.slice(this.prefix.length, -3);
     const { format } = this.config;
@@ -47,10 +82,10 @@ export class DailyPaths {
     return date.isValid() && date.format(format) === name ? date.format("YYYY-MM-DD") : "";
   }
 
-  path(day: string) {
-    const name = this.clock(day, "YYYY-MM-DD", true).format(this.config.format);
-    const path = this.prefix + name + ".md";
+  path(day: string): string {
     const date = this.clock(day, "YYYY-MM-DD", true);
+    const name = date.format(this.config.format);
+    const path = this.prefix + name + ".md";
     const ambiguous = (["year", "month", "day"] as const).some(unit =>
       date.clone().add(1, unit).format(this.config.format) === name);
     if (ambiguous || !validDay(day) || checkPath(path) || this.date(path) !== day) {
@@ -59,7 +94,7 @@ export class DailyPaths {
     return path;
   }
 
-  expand(template: string, day: string) {
+  expand(template: string, day: string): string {
     const date = this.clock(day, "YYYY-MM-DD", true);
     const now = this.clock();
     const name = this.path(day).split("/").pop()!.slice(0, -3);

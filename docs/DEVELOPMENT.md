@@ -26,7 +26,7 @@ npm install --prefix node_modules/.minimum --ignore-scripts --no-save obsidian@1
 node node_modules/typescript/bin/tsc --noEmit -p tsconfig.minimum.json
 ```
 
-The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. It has read-only repository permissions. The [0.9.0 release candidate report](RELEASE.md) tracks the separate in-app checks.
+The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. Build and test jobs have read-only access. On a push to `main`, after all platforms pass, a separate job attests the three Linux build files. Only this job can request a signing token and write attestations and artifact metadata. It downloads the tested files without checking out or executing the plugin. The [release report](RELEASE.md) tracks in-app checks.
 
 The development-only `minimatch` override replaces the 9.x dependency used by `eslint-plugin-n`. Recheck the override when upgrading Obsidian’s lint configuration.
 
@@ -60,12 +60,12 @@ The development-only `minimatch` override replaces the 9.x dependency used by `e
 7. With the planner open, change the interface font, text font, font size and accent in Appearance. Check native tags, checkboxes, buttons, title, task text and date controls in light, dark and a community theme. Check that the status bar clears quick entry.
 8. Run **Show task lists**, dock it in a sidebar and switch to a project. Check the active row, Back, Forward and the searchable switcher. Confirm that typing a tag filters tasks, Escape clears it and saving a task returns keyboard focus.
 9. Add more than 160 tasks in a batch. Scroll to the end and edit a task. Check the visible row, scroll position and counts after undo and redo.
-10. In [mobile emulation](https://docs.obsidian.md/plugins/mobile), try a 320-pixel and a 390-pixel viewport. Check the navigation bar, date picker, scrolling form and save button. Confirm behavior on physical devices before distribution.
+10. In [mobile emulation](https://docs.obsidian.md/plugins/mobile), try a 320-pixel and a 390-pixel viewport. Check the navigation bar, date picker, scrolling form and save button. Repeat these checks on physical devices.
 11. Rename a task with Enter, cancel with Escape and check an empty title. Drag a task above a sibling, into Tomorrow, then onto a different Upcoming day. Verify the Markdown and undo each edit.
 12. Enable discovery with included and excluded folders. Check duplicate task names, code fences, custom statuses, nested tasks, folder renames and source links. Test completion and renaming with the source open and closed. Change a sibling during an edit and confirm the stale write fails.
 13. Configure a Daily notes folder, a nested date format and a template with Tasks and Journal sections. Capture a plain task and one with a future date in Today. Check both original lines, schedule, journal content, undo, reload and the alternate planner destination. Repeat with discovery off and verify that unrelated notes stay out.
 14. Start from a blank setup. Dismiss the introduction, fold a group in each pane, expand a checklist and reopen the workspace. Verify the stored controls and the destination label for Today, Inbox and the task editor.
-15. Use a test copy of the planner. Move it outside the vault, reload and confirm that adding a task will not silently replace it. Restore it and reload again. Change a source line in another editor while renaming a task, then verify the recovered draft.
+15. Use a test copy of the planner. Move it outside the vault, reload and confirm that adding a task will not silently replace it. Restore it and reload again. Change a source line in another editor while renaming a task, then verify that **Select unsaved title** selects the entire draft and the system Copy command works.
 16. On a phone, drag the first task down using its grip. Confirm the command palette stays closed, and a swipe elsewhere still scrolls. Test the on-screen keyboard, rotated screen and largest supported text setting.
 17. Fill one section with 12,000 tasks. Load six pages, reverse direction and check the top visible task. Confirm at most 144 rows are mounted, then collapse the section and filter for its last task. Clear the filter and verify the section remains folded.
 18. Start separate drafts in Today, Inbox and two projects. Save one Today task to the planner. Confirm the next capture returns to the daily note. Try undo and redo in a narrow pane and rotate between portrait and landscape.
@@ -87,6 +87,21 @@ obsidian vault=test-vault dev:debug off
 
 The repository contains source, the lockfile, tests, documentation and plugin metadata. Build output, local data and the test vault are ignored. For a manual install, copy the production `main.js`, `manifest.json` and `styles.css` together into a folder named `to-do`.
 
-Public distribution remains a separate decision. Before release, review the license, [developer policies](https://docs.obsidian.md/community-directory/developer-policies), [plugin guidelines](https://docs.obsidian.md/plugins/releasing/guidelines) and [submission requirements](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins). Recheck the name and ID in the directory. Keep package and manifest versions aligned. Update [versions.json](../versions.json) for compatibility changes.
+Before release, review the [MIT license](../LICENSE), [developer policies](https://docs.obsidian.md/community-directory/developer-policies), [plugin guidelines](https://docs.obsidian.md/plugins/releasing/guidelines) and [submission requirements](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins). Keep package and manifest versions aligned. Update [versions.json](../versions.json) for compatibility changes.
+
+Download the `to-do` artifact from a successful `main` build. Compare each file with a clean build from the same commit. Run the following commands from the repository with `files` pointing to the extracted artifact. The [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) checks the repository, workflow and source commit.
+
+```sh
+set -eu
+files=dist/to-do
+repo=blake-348592/to-do
+commit=$(git rev-parse HEAD)
+for file in main.js manifest.json styles.css; do
+  cmp "$file" "$files/$file"
+  gh attestation verify "$files/$file" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/check.yml" \
+    --source-digest "$commit" --deny-self-hosted-runners
+done
+```
 
 The [submission guide](https://docs.obsidian.md/plugins/releasing/submit-plugin) describes how to publish the three individual assets on a GitHub release tagged with the exact manifest version and submit the plugin for review. No build or test command publishes anything.

@@ -8,7 +8,7 @@ body:
     id: versions
     attributes:
       label: To Do and Obsidian versions
-      placeholder: To Do 0.9.0, Obsidian 1.16.2
+      placeholder: To Do 0.9.1, Obsidian 1.16.2
     validations:
       required: true
   - type: input

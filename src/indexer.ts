@@ -25,6 +25,7 @@ function sameLines(note: IndexedNote, cache?: CachedMetadata) {
 
 export class NoteIndex {
   private app: App;
+  private files: () => TFile[];
   private eligible: (path: string) => boolean;
   private changed: () => void;
   private daily: (path: string) => string;
@@ -38,8 +39,9 @@ export class NoteIndex {
   private pending?: number;
   private closed = false;
 
-  constructor(app: App, eligible: (path: string) => boolean, daily: (path: string) => string, changed: () => void,
+  constructor(app: App, files: () => TFile[], eligible: (path: string) => boolean, daily: (path: string) => string, changed: () => void,
       live: (file: TFile) => string | undefined = () => undefined) {
+    this.files = files;
     this.live = live;
     this.app = app;
     this.eligible = eligible;
@@ -147,7 +149,7 @@ export class NoteIndex {
   async scan() {
     if (this.closed) return;
     const scan = ++this.generation;
-    const files = this.app.vault.getMarkdownFiles().filter(file => this.eligible(file.path));
+    const files = this.files().filter(file => this.eligible(file.path));
     // Keep unchanged results visible during a rescan, but immediately drop
     // excluded and removed notes. Invalidate outstanding reads as a group.
     const keep = new Set(files.map(file => file.path));
