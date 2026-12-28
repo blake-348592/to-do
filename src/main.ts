@@ -104,7 +104,8 @@ export default class ToDoPlugin extends Plugin {
       } });
     };
     plannerCommand("filter", "Filter current list", view => view.showFilter());
-    plannerCommand("quick-entry", "Focus quick entry", view => view.focusEntry());
+    plannerCommand("quick-entry", "Focus quick entry", view => view.focusEntry(),
+      () => this.current.list !== "notes");
     plannerCommand("undo", "Undo task change", view => view.changeHistory(), () => this.store.history.canUndo);
     plannerCommand("redo", "Redo task change", view => view.changeHistory(true), () => this.store.history.canRedo);
     this.addCommand({ id: "notes", name: "Show tasks from notes", callback: () => this.open({ list: "notes", project: "" }) });
@@ -149,7 +150,9 @@ export default class ToDoPlugin extends Plugin {
     };
     this.registerEvent(vault.on("modify", file => changed(file.path)));
     const { index } = this.store;
-    this.registerEvent(this.app.metadataCache.on("changed", (file, text, cache) => index.update(file.path, text, cache)));
+    this.registerEvent(this.app.metadataCache.on("changed", (file, text, cache) => {
+      if (vault.getFileByPath(file.path) === file) index.update(file.path, text, cache);
+    }));
     this.registerEvent(vault.on("delete", file => { index.forget(file.path); changed(file.path); }));
     this.registerEvent(vault.on("rename", (file, old) => {
       index.forget(old);

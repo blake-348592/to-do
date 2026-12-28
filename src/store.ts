@@ -5,7 +5,7 @@ import { appendDaily } from "./daily.ts";
 import { DailyNotes } from "./daily-notes.ts";
 import { NoteIndex } from "./indexer.ts";
 import { inScope, patchSource } from "./sources.ts";
-import type { Scope } from "./sources.ts";
+import type { Scope, SourcePatch } from "./sources.ts";
 import { moved, reorder } from "./moves.ts";
 import type { Move } from "./moves.ts";
 import { localDay } from "./dates.ts";
@@ -133,7 +133,7 @@ export class Store {
     });
   }
 
-  async openNote(offset?: number, path?: string) {
+  async openNote(offset?: number, path?: string, line?: number) {
     const file = path ? this.app.vault.getFileByPath(path) : this.file();
     if (path && !file) throw new Error("This source note has moved or been deleted.");
     if (!file) throw new Error("Add a task first to create the planner note.");
@@ -145,7 +145,7 @@ export class Store {
         await leaf.setViewState({ ...state, state: { ...state.state, mode: "source" } });
       }
       const editor = leaf.view.editor;
-      const pos = editor.offsetToPos(offset);
+      const pos = line === undefined ? editor.offsetToPos(offset) : { line, ch: 0 };
       editor.setCursor(pos);
       editor.scrollIntoView({ from: pos, to: pos }, true);
     }
@@ -158,18 +158,20 @@ export class Store {
 
   async move(entry: Entry, destination: Move) {
     const task = moved(entry.task, destination, localDay());
-    await this.write(entry, [task]);
+    if (entry.source) await this.commitSource(entry, { schedule: task });
+    else await this.write(entry, [task]);
   }
 
   reorder(group: Entry[], from: Entry, to: Entry, after: boolean) {
-    return this.commit(this.path, "edit", text => reorder(text, group, from, to, after), false);
+    const path = from.task.sourcePath;
+    return this.commit(path ?? this.path, "edit", text => reorder(text, group, from, to, after), false, !!path);
   }
 
   checkSource(entry: Entry, done: boolean) {
     return this.commitSource(entry, { done });
   }
 
-  private commitSource(entry: Entry, patch: { done: boolean } | { title: string }) {
+  private commitSource(entry: Entry, patch: SourcePatch) {
     const path = entry.task.sourcePath;
     if (!path) throw new Error("This task has no source.");
     return this.commit(path, "edit", text => patchSource(text, entry, patch), false, true);
@@ -228,6 +230,7 @@ export class Store {
         this.notify();
       } else this.show(path, after);
     }).catch((error: unknown) => {
+      if (action !== "edit") this.history.sync();
       if (source) {
         const file = this.app.vault.getFileByPath(path);
         if (file) this.refreshSource(file);

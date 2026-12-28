@@ -40,16 +40,11 @@ export function moved(t: Task, move: Move, today: string): Task {
 // Permute whole task blocks in the displayed slots. Filtered-out rows, blank
 // lines, and everything outside the planner stay exactly where they were.
 export function reorder(text: string, group: Entry[], source: Entry, target: Entry, after: boolean) {
-  const notebook = readNote(text);
+
   const from = group.indexOf(source);
   if (from < 0 || !group.includes(target) || source.task.done || source.task.trash) throw new Error("Choose an open task in this section.");
   if (target === source) return text;
-  const byId = new Map(notebook.entries.map(entry => [entry.task.id || entry.from, entry]));
-  const order = group.map(entry => {
-    const current = byId.get(entry.task.id || entry.from);
-    if (!current || current.raw !== entry.raw || current.from !== entry.from) throw new Error("The order changed. Try moving the task again.");
-    return current;
-  });
+  const order = source.source ? sourceGroup(text, group, source) : plannerGroup(text, group);
   const slots = [...order].sort((a, b) => a.from - b.from);
   const movedEntry = order[from]!;
   const anchor = order[group.indexOf(target)]!;
@@ -64,6 +59,41 @@ export function reorder(text: string, group: Entry[], source: Entry, target: Ent
     cursor = slot.to;
   }
   const result = pieces.join("") + text.slice(cursor);
-  readNote(result);
+  if (!source.source) readNote(result);
   return result;
+}
+
+function plannerGroup(text: string, group: Entry[]) {
+  const byId = new Map(readNote(text).entries.map(entry => [entry.task.id || entry.from, entry]));
+  return group.map(entry => {
+    const current = byId.get(entry.task.id || entry.from);
+    if (!current || current.raw !== entry.raw || current.from !== entry.from) throw new Error("The order changed. Try moving the task again.");
+    return current;
+  });
+}
+
+// Only contiguous top-level bullets are safe to reorder in a general note.
+// Never separate a parent from a continuation, or move text across notes.
+export function peers(rows: Entry[], entry: Entry) {
+  if (!entry.source) return rows.filter(row => !row.source);
+  const source = entry.source;
+  const items = rows.filter(row => row.task.sourcePath === entry.task.sourcePath && /^[-+*] /.test(row.raw));
+  const lines = new Set(items.map(row => row.source!.line));
+  let start = source.line;
+  let end = start;
+  while (lines.has(start - 1)) start--;
+  while (lines.has(end + 1)) end++;
+  return items.filter(row => row.source!.line >= start && row.source!.line <= end);
+}
+
+function sourceGroup(text: string, group: Entry[], source: Entry) {
+  if (peers(group, source).length !== group.length || group.some(e => e.source?.text !== text)) {
+    throw new Error("Choose adjacent checkboxes in one note, or edit the note directly.");
+  }
+  const last = group.reduce((a, b) => a.to > b.to ? a : b);
+  const following = text.slice(last.to).replace(/^(?:[ \t]*\r?\n)+/, "");
+  if (following && !/^(?:\r?\n|#{1,6} |[-+*] )/.test(following)) {
+    throw new Error("Move this list in the note to keep its nested content together.");
+  }
+  return [...group];
 }

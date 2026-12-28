@@ -2,7 +2,8 @@ import type { moment } from "obsidian";
 import { validDay } from "./dates.ts";
 import { markdownLines } from "./markdown.ts";
 import { checkPath } from "./notebook.ts";
-import { defaults, validate } from "./tasks.ts";
+import { scheduleComment } from "./schedule.ts";
+import { validate } from "./tasks.ts";
 import type { Task } from "./tasks.ts";
 
 export interface DailyConfig {
@@ -49,7 +50,10 @@ export class DailyPaths {
   path(day: string) {
     const name = this.clock(day, "YYYY-MM-DD", true).format(this.config.format);
     const path = this.prefix + name + ".md";
-    if (!validDay(day) || checkPath(path) || this.date(path) !== day) {
+    const date = this.clock(day, "YYYY-MM-DD", true);
+    const ambiguous = (["year", "month", "day"] as const).some(unit =>
+      date.clone().add(1, unit).format(this.config.format) === name);
+    if (ambiguous || !validDay(day) || checkPath(path) || this.date(path) !== day) {
       throw new Error("Check the daily note folder and date format. Each day needs its own valid Markdown path.");
     }
     return path;
@@ -67,32 +71,10 @@ export class DailyPaths {
   }
 }
 
-// Plain daily checkboxes inherit the date of their note. Only store an
-// exception when quick entry specifies a different schedule or a deadline.
-export function scheduleOf(raw: string, day: string) {
-  const base = { start: day, time: "", evening: false, due: "", dueTime: "" };
-  const block = / %%to-do-schedule (\{[^%]*\})%%(?:\s+\^[\w-]+)?\s*$/.exec(raw);
-  if (!block?.[1]) return base;
-  try {
-    const value: unknown = JSON.parse(block[1]);
-    if (!value || typeof value !== "object") return base;
-    const schedule = { ...base };
-    for (const [key, item] of Object.entries(value)) {
-      if (!Object.prototype.hasOwnProperty.call(base, key) || typeof item !== typeof base[key as keyof typeof base]) return base;
-      Reflect.set(schedule, key, item);
-    }
-    validate({ ...defaults, ...schedule, title: "Task", done: false, notes: "", steps: [] });
-    return schedule;
-  } catch { return base; }
-}
-
 export function appendDaily(text: string, task: Task, day: string) {
   validate(task);
   if (/<!--|(?:^|\s)\^[\w-]+$/.test(task.title)) throw new Error("Add comments and block IDs in the note.");
-  const { start, time, evening, due, dueTime } = task;
-  const extra = start !== day || time || evening || due ? " %%to-do-schedule " +
-    JSON.stringify({ start, time, evening, due, dueTime }) + "%%" : "";
-  const checkbox = "- [ ] " + task.title.trim() + extra;
+  const checkbox = "- [ ] " + task.title.trim() + scheduleComment(task, day);
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   let level = 0;
   let end = text.length;

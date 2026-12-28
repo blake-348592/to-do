@@ -396,7 +396,7 @@ body:not(.is-mobile) .td-host .td-footer {
   --icon-size: var(--icon-s);
 }
 @media (hover: hover) {
-  .td-host .td-row:not(:hover, :focus-within) .td-grip { opacity: 0; }
+  body:not(.is-mobile) .td-host .td-row:not(:hover, :focus-within) .td-grip { opacity: 0; }
 }
 @container planner (max-width: 520px) {
   .td-host .td-grip { inset-inline-start: calc(-1 * var(--size-4-4)); width: var(--size-4-4); }

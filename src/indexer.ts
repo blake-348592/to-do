@@ -14,6 +14,7 @@ export class NoteIndex {
   private daily: (path: string) => string;
   private notes = new Map<string, Entry[]>();
   private generation = 0;
+  private sequence = 0;
   private revisions = new Map<string, number>();
   private pending?: number;
   private closed = false;
@@ -27,7 +28,9 @@ export class NoteIndex {
 
   accepts(path: string) { return !this.closed && this.eligible(path); }
 
-  entries() { return Array.from(this.notes.values()).flat(); }
+  entries() {
+    return Array.from(this.notes.keys()).sort().flatMap(path => this.notes.get(path)!);
+  }
 
   close() {
     this.closed = true;
@@ -55,8 +58,9 @@ export class NoteIndex {
 
   update(path: string, text: string, cache?: CachedMetadata) {
     if (this.closed || !this.eligible(path)) return;
-    this.revisions.set(path, (this.revisions.get(path) ?? 0) + 1);
-    const rows = readSource(path, text, cache && taskLines(cache), this.daily(path));
+    this.revisions.set(path, ++this.sequence);
+    const lines = cache && taskLines(cache);
+    const rows = lines?.size === 0 ? [] : readSource(path, text, lines, this.daily(path));
     if (rows.length) {
       this.notes.set(path, rows);
       this.publish();
@@ -67,7 +71,7 @@ export class NoteIndex {
     const { path } = file;
     if (this.closed || !this.eligible(path)) return;
     const scan = this.generation;
-    const version = (this.revisions.get(path) ?? 0) + 1;
+    const version = ++this.sequence;
     this.revisions.set(path, version);
     const cache = this.app.metadataCache.getFileCache(file);
     if (cache && !taskLines(cache)?.size) {
@@ -86,6 +90,7 @@ export class NoteIndex {
   }
 
   async scan() {
+    if (this.closed) return;
     const scan = ++this.generation;
     this.revisions.clear();
     this.notes.clear();

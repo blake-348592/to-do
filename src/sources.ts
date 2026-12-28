@@ -1,5 +1,6 @@
 import { markdownLines } from "./markdown.ts";
-import { scheduleOf } from "./daily.ts";
+import { scheduleOf, updateSchedule } from "./schedule.ts";
+import type { Task } from "./tasks.ts";
 import { defaults } from "./tasks.ts";
 import type { Entry } from "./notebook.ts";
 
@@ -7,6 +8,7 @@ import type { Entry } from "./notebook.ts";
 // content or index is copied into the plugin's saved settings.
 export interface Source {
   text: string;
+  day: string;
   line: number;
   status: number;
   titleStart: number;
@@ -38,7 +40,7 @@ export function readSource(path: string, text: string, lines?: Set<number>, day 
     const status = from + match[1]!.length;
     entries.push({
       from, to: from + raw.length, raw,
-      source: { text, line, status, titleStart: status + 1 + match[3]!.length },
+      source: { text, day, line, status, titleStart: status + 1 + match[3]!.length },
       task: { ...defaults, ...scheduleOf(raw, day), sourcePath: path, title, done: match[2] !== " ", notes: "", steps: [] }
     });
   }
@@ -49,7 +51,9 @@ export function entryKey(entry: Entry) {
   return entry.source ? JSON.stringify([entry.task.sourcePath, entry.source.line]) : entry.task.id || String(entry.from);
 }
 
-export function patchSource(text: string, entry: Entry, patch: { title: string } | { done: boolean }) {
+export type SourcePatch = { title: string } | { done: boolean } | { schedule: Task };
+
+export function patchSource(text: string, entry: Entry, patch: SourcePatch) {
   const stale = () => new Error("The source note changed. Reopen the task before editing.");
   const source = entry.source;
   if (!source || !entry.task.sourcePath) throw stale();
@@ -65,6 +69,12 @@ export function patchSource(text: string, entry: Entry, patch: { title: string }
     if (patch.done === entry.task.done) return text;
     const start = source.status + shift;
     return text.slice(0, start) + (patch.done ? "x" : " ") + text.slice(start + 1);
+  }
+  if ("schedule" in patch) {
+    const start = source.titleStart + shift + entry.task.title.length;
+    const end = entry.to + shift;
+    const suffix = updateSchedule(text.slice(start, end), patch.schedule, source.day);
+    return text.slice(0, start) + suffix + text.slice(end);
   }
   const title = patch.title.trim();
   if (!title || /[\r\n]|%%|<!--|(?:^|\s)\^[\w-]+$/.test(title)) {

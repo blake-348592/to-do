@@ -9,6 +9,7 @@ import { ListPicker } from "./lists.ts";
 import type ToDoPlugin from "./main.ts";
 import { destination, icons, same } from "./navigation.ts";
 import type { Destination } from "./navigation.ts";
+import { peers } from "./moves.ts";
 import type { Move } from "./moves.ts";
 import { entryKey } from "./sources.ts";
 import { message } from "./notebook.ts";
@@ -100,7 +101,10 @@ export class PlannerView extends ItemView {
     action(menu, "Add multiple tasks", "list-plus", () => new BatchEditor(this.plugin).open());
     action(menu, "Open today's daily note", "calendar-days", () => this.run(() => this.plugin.store.openDaily()));
     action(menu, "Open planner note", "file-text", () => this.run(() => this.plugin.store.openNote()));
-    action(menu, "Refresh", "refresh-cw", () => this.run(() => this.plugin.store.refresh()));
+    action(menu, "Refresh", "refresh-cw", () => this.run(async () => {
+      await this.plugin.store.refresh();
+      await this.plugin.store.rescan();
+    }));
     menu.addSeparator();
     action(menu, "Undo", "undo-2", () => this.changeHistory(), !this.plugin.store.history.canUndo);
     action(menu, "Redo", "redo-2", () => this.changeHistory(true), !this.plugin.store.history.canRedo);
@@ -307,10 +311,12 @@ export class PlannerView extends ItemView {
     if (!this.rows) return;
     this.undo.disabled = !this.plugin.store.history.canUndo;
     this.redo.disabled = !this.plugin.store.history.canRedo;
-    this.prompt.closest<HTMLElement>(".td-footer")!.hidden = this.target.list === "notes";
+    const notes = this.target.list === "notes";
+    this.prompt.closest<HTMLElement>(".td-footer")!.hidden = notes;
+    this.contentEl.querySelector<HTMLElement>(".td-new")!.hidden = notes;
     this.prompt.placeholder = this.dailyEntry() ? "Add to today’s daily note…" : "Add a task…";
     this.prompt.setAttr("aria-label", this.dailyEntry() ? "Quick entry in today’s daily note" : "Quick entry");
-    setTooltip(this.prompt, this.dailyEntry() ? "Save in today’s daily note" : "Save in the planner note");
+    this.prompt.setAttr("title", this.dailyEntry() ? "Save in today’s daily note" : "Save in the planner note");
     const name = this.target.project || lists[this.target.list];
     this.title.empty();
     this.title.createSpan({ text: name, attr: { dir: "auto" } });
@@ -344,7 +350,7 @@ export class PlannerView extends ItemView {
     this.rows.empty();
     if (error) {
       this.rows.createDiv({ cls: "td-warning", text: error, attr: { role: "alert" } });
-      return;
+      if (!n) return;
     }
     if (!sections.length) {
       this.renderEmpty(query, !entries.length);
@@ -469,7 +475,13 @@ export class PlannerView extends ItemView {
   private order(section: Section, from: Entry, to: Entry, after: boolean) {
     this.run(async () => {
       const { list } = this.target;
-      await this.plugin.store.reorder(section.rows.filter(row => !row.source), from, to, after);
+      const rows = peers(section.rows, from);
+      if (!rows.includes(from) || !rows.includes(to)) {
+        new Notice("Reorder adjacent tasks within one note, or drag to a list or date.");
+        return;
+      }
+      if (rows.indexOf(to) - rows.indexOf(from) === (after ? -1 : 1)) return;
+      await this.plugin.store.reorder(rows, from, to, after);
       if (this.plugin.settings.sortByTime && ["today", "tomorrow", "upcoming", "deadlines"].includes(list)) {
         this.plugin.settings.sortByTime = false;
         this.plugin.updateViews();
@@ -546,7 +558,7 @@ export class PlannerView extends ItemView {
     const key = entryKey(entry);
     const row = parent.createDiv({ cls: "td-row" });
     row.dataset.key = key;
-    if (!entry.source && !t.done && !t.trash && !this.edits.has(key)) {
+    if (!t.done && !t.trash && !this.edits.has(key)) {
       const grip = icon(row, "grip-vertical", "td-grip");
       setTooltip(grip, "Drag to move");
       this.plugin.drag.grip(grip, row, entry);
@@ -585,9 +597,10 @@ export class PlannerView extends ItemView {
     if (entry.source && t.sourcePath) {
       const label = t.sourcePath.replace(/\.md$/i, "") + " · " + String(entry.source.line + 1);
       const source = button(meta, "Open " + label, "td-plain td-detail td-source", () =>
-        this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
+        this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath, entry.source?.line)));
       icon(source, "file-text");
-      source.createSpan({ text: label });
+      source.createSpan({ text: label.split("/").pop() });
+      setTooltip(source, label);
     }
     if (t.project && !this.target.project) {
       const project = button(meta, "Open " + t.project, "td-plain td-detail", () =>
@@ -661,38 +674,35 @@ export class PlannerView extends ItemView {
   private rowMenu(event: MouseEvent, entry: Entry, anchor: HTMLElement, section: Section) {
     const t = entry.task;
     const menu = new Menu();
-    const update = (patch: Partial<Task>) => this.run(() => this.plugin.store.write(entry, [{ ...t, ...patch }]));
     if (entry.source) {
-      action(menu, "Show in note", "file-text", () => this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
       action(menu, "Rename task", "pencil", () => anchor.closest(".td-row")?.querySelector<HTMLElement>(".td-title")?.click());
-      const box = anchor.getBoundingClientRect();
-      if (event.clientX || event.clientY) menu.showAtMouseEvent(event);
-      else menu.showAtPosition({ x: box.left, y: box.bottom }, this.contentEl.doc);
-      return;
-    }
-    action(menu, "Edit task", "pencil", () => this.edit(t, entry));
-    action(menu, "Show in note", "file-text", () => this.run(() => this.plugin.store.openNote(entry.from)));
-    action(menu, "Duplicate", "copy", () => this.run(() => this.plugin.store.write(null, [duplicate(t)])));
+    } else action(menu, "Edit task", "pencil", () => this.edit(t, entry));
+    action(menu, "Show in note", "file-text", () => this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath, entry.source?.line)));
+    if (!entry.source) action(menu, "Duplicate", "copy", () => this.run(() => this.plugin.store.write(null, [duplicate(t)])));
     if (!t.trash && !t.done) {
       menu.addSeparator();
-      const peers = section.rows.filter(row => !row.source);
-      const i = peers.indexOf(entry);
-      const up = peers[i - 1];
-      const down = peers[i + 1];
+      const rows = peers(section.rows, entry);
+      const i = rows.indexOf(entry);
+      const up = rows[i - 1];
+      const down = rows[i + 1];
       if (up) action(menu, "Move up", "arrow-up", () => this.order(section, entry, up, false));
-      if (down) action(menu, "Move down", "arrow-down", () => this.order(section, entry, down, true));
+      if (i >= 0 && down) action(menu, "Move down", "arrow-down", () => this.order(section, entry, down, true));
+      const move = (destination: Move) => this.run(() => this.plugin.store.move(entry, destination));
       action(menu, "Move to…", "folder-input", () => new ListPicker(this.plugin,
-        destination => this.run(() => this.plugin.store.move(entry, { destination })), true).open());
-      action(menu, "Today", "star", () => update({ start: localDay(), evening: false, anchor: 0 }));
-      action(menu, "This evening", "moon", () => update({ start: localDay(), evening: true, anchor: 0 }));
-      action(menu, "Tomorrow", "sunrise", () => update({ start: addDays(localDay(), 1), evening: false, anchor: 0 }));
+        destination => move({ destination }), true).open());
+      action(menu, "Today", "star", () => move({ evening: false }));
+      action(menu, "This evening", "moon", () => move({ evening: true }));
+      action(menu, "Tomorrow", "sunrise", () => move({ destination: { list: "tomorrow", project: "" } }));
       if (t.repeat === "none") {
-        action(menu, "Anytime", "layers", () => update({ start: "", time: "", evening: false, lane: "anytime" }));
-        action(menu, "Someday", "archive", () => update({ start: "", time: "", evening: false, lane: "someday" }));
+        action(menu, "Anytime", "layers", () => move({ destination: { list: "anytime", project: "" } }));
+        action(menu, "Someday", "archive", () => move({ destination: { list: "someday", project: "" } }));
       }
     }
-    menu.addSeparator();
-    action(menu, t.trash ? "Restore" : "Move to trash", t.trash ? "rotate-ccw" : "trash-2", () => update({ trash: !t.trash }));
+    if (!entry.source) {
+      menu.addSeparator();
+      action(menu, t.trash ? "Restore" : "Move to trash", t.trash ? "rotate-ccw" : "trash-2", () =>
+        this.run(() => this.plugin.store.write(entry, [{ ...t, trash: !t.trash }])));
+    }
     if (!event.clientX && !event.clientY) {
       const box = anchor.getBoundingClientRect();
       menu.showAtPosition({ x: box.left, y: box.bottom }, this.contentEl.doc);
