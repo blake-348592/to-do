@@ -26,7 +26,7 @@ npm install --prefix node_modules/.minimum --ignore-scripts --no-save obsidian@1
 node node_modules/typescript/bin/tsc --noEmit -p tsconfig.minimum.json
 ```
 
-The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. It has read-only repository permissions. The [0.4.0 test report](RELEASE.md) tracks the separate in-app checks.
+The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. It has read-only repository permissions. The [test report](RELEASE.md) tracks the separate in-app checks.
 
 The development-only `minimatch` override replaces the 9.x dependency used by `eslint-plugin-n`. Recheck the override when upgrading Obsidian’s lint configuration.
 
@@ -39,6 +39,8 @@ The development-only `minimatch` override replaces the 9.x dependency used by `e
 | [view.ts](../src/view.ts) and [editor.ts](../src/editor.ts) | Render the [planner view](https://docs.obsidian.md/plugins/ui/views), menus and task forms. User input goes into text nodes or form values. |
 | [navigation.ts](../src/navigation.ts) and [lists.ts](../src/lists.ts) | Validate saved destinations and populate the sidebar and list switcher from the same set of counts. |
 | [controls.ts](../src/controls.ts) and [styles.css](../styles.css) | Provide scoped keyboard controls and use Obsidian's [typography](https://docs.obsidian.md/css/typography) and theme variables. |
+| [window.ts](../src/window.ts) | Limits the visible list to three 48-row pages. Empty dates and collapsed sections take one position each. |
+| [quick-entry.ts](../src/quick-entry.ts) | Keeps each tab’s drafts, literal wording and one-time capture destinations in memory. |
 | [agenda.ts](../src/agenda.ts) and [tasks.ts](../src/tasks.ts) | Select, group and sort tasks. Validate capture, repeat copies, steps and search filters. |
 | [dates.ts](../src/dates.ts) | Derives today from the device clock. Performs calendar arithmetic at UTC noon to avoid daylight saving offsets. |
 | [notebook.ts](../src/notebook.ts) | Parses only the bounded Markdown section and validates existing data before edits. Compares the original task block with the latest text. |
@@ -65,6 +67,9 @@ The development-only `minimatch` override replaces the 9.x dependency used by `e
 14. Start from a blank setup. Dismiss the introduction, fold a group in each pane, expand a checklist and reopen the workspace. Verify the stored controls and the destination label for Today, Inbox and the task editor.
 15. Use a test copy of the planner. Move it outside the vault, reload and confirm that adding a task will not silently replace it. Restore it and reload again. Change a source line in another editor while renaming a task, then verify the recovered draft.
 16. On a phone, drag the first task down using its grip. Confirm the command palette stays closed, and a swipe elsewhere still scrolls. Test the on-screen keyboard, rotated screen and largest supported text setting.
+17. Fill one section with 12,000 tasks. Load six pages, reverse direction and check the top visible task. Confirm at most 144 rows are mounted, then collapse the section and filter for its last task. Clear the filter and verify the section remains folded.
+18. Start separate drafts in Today, Inbox and two projects. Save one Today task to the planner. Confirm the next capture returns to the daily note. Try undo and redo in a narrow pane and rotate between portrait and landscape.
+19. Open the Start and Deadline calendar shortcuts. Choose Tomorrow and In a week, then clear the deadline. Check that clearing the date also clears its time.
 
 With the [Obsidian CLI](https://obsidian.md/help/cli) enabled and the demo vault open, run
 

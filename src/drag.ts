@@ -67,7 +67,7 @@ export class TaskDrag {
           }
           break;
         }
-        const pane = hit?.closest<HTMLElement>(".td-scroll, .td-tree");
+        const pane = hit?.closest<HTMLElement>(".td-short") ?? hit?.closest<HTMLElement>(".td-scroll, .td-tree");
         if (pane) {
           const box = pane.getBoundingClientRect();
           const before = pane.scrollTop;

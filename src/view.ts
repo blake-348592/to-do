@@ -1,5 +1,6 @@
 import { ButtonComponent, ItemView, Menu, Notice, SearchComponent, TextComponent, setTooltip } from "obsidian";
 import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { QuickDrafts } from "./quick-entry.ts";
 import { arrange, pageSize, rowWindow } from "./window.ts";
 import type { Direction } from "./window.ts";
 import { agenda } from "./agenda.ts";
@@ -46,6 +47,12 @@ export class PlannerView extends ItemView {
   private title!: HTMLButtonElement;
   private subtitle!: HTMLElement;
   private location!: HTMLElement;
+  private destinationMenu!: HTMLButtonElement;
+  private mobileUndo!: HTMLButtonElement;
+  private mobileRedo!: HTMLButtonElement;
+  private jump!: HTMLButtonElement;
+  private submit!: ButtonComponent;
+  private quick = new QuickDrafts();
   private displayedDaily = "";
   private welcome!: HTMLElement;
   private scroll!: HTMLElement;
@@ -57,8 +64,8 @@ export class PlannerView extends ItemView {
   private preview!: HTMLButtonElement;
   private undo!: HTMLButtonElement;
   private redo!: HTMLButtonElement;
-  private literal = false;
   private observer?: IntersectionObserver;
+  private sizeObserver?: ResizeObserver;
 
   constructor(leaf: WorkspaceLeaf, plugin: ToDoPlugin) {
     super(leaf);
@@ -80,6 +87,7 @@ export class PlannerView extends ItemView {
     const next = destination(state, this.plugin.settings.openList);
     const changed = !same(this.target, next);
     this.target = next;
+    if (changed && this.prompt) this.prompt.value = this.quick.for(next).text;
     this.folded = disclosures(state, "folded") ?? this.folded;
     this.expanded = disclosures(state, "expanded") ?? this.expanded;
     await super.setState(state, result);
@@ -100,7 +108,6 @@ export class PlannerView extends ItemView {
   }
 
   private resetList() {
-    this.resetRange();
     this.closeFilter();
     this.refresh();
   }
@@ -153,8 +160,17 @@ export class PlannerView extends ItemView {
         if (this.plugin.store.entries.length < 500) this.renderTasks();
         else this.filterTimer = window.setTimeout(() => this.renderTasks(), 90);
       });
-    this.filter.inputEl.setAttr("aria-label", "Filter this list");
+    this.filter.inputEl.setAttrs({ "aria-label": "Filter this list", enterkeyhint: "search" });
+    new ButtonComponent(this.searchBar).setButtonText("Done").onClick(() => this.dismissFilter());
     this.filter.inputEl.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.renderTasks();
+        this.rows.querySelector<HTMLElement>(".td-title, .td-empty button")?.focus();
+        return;
+      }
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
@@ -164,12 +180,28 @@ export class PlannerView extends ItemView {
     this.welcome = page.createDiv({ cls: "td-welcome" });
     this.rows = page.createDiv({ cls: "td-rows" });
     this.buildCapture();
+    const list = this.scroll;
+    this.sizeObserver = new ResizeObserver(([entry]) => {
+      if (!entry?.contentRect.height || !this.contentEl.isConnected) return;
+      const short = entry.contentRect.height < 270;
+      const pane = short ? this.contentEl : list;
+      if (this.scroll === pane) return;
+      const active = this.contentEl.querySelector<HTMLElement>(":focus");
+      this.scroll = pane;
+      this.contentEl.toggleClass("td-short", short);
+      this.renderTasks();
+      if (active?.isConnected) active.scrollIntoView({ block: "nearest" });
+    });
+    this.sizeObserver.observe(this.contentEl);
     this.refresh();
     return this.plugin.store.refresh();
   }
 
   override onClose(): Promise<void> {
     this.plugin.drag.stop();
+    this.quick.clear();
+    this.sizeObserver?.disconnect();
+    this.contentEl.removeClass("td-short");
     window.clearTimeout(this.filterTimer);
     this.observer?.disconnect();
     this.contentEl.empty();
@@ -183,6 +215,7 @@ export class PlannerView extends ItemView {
 
   focusEntry() {
     this.prompt.focus();
+    this.prompt.scrollIntoView({ block: "nearest" });
   }
 
   changeHistory(redo = false) {
@@ -193,9 +226,17 @@ export class PlannerView extends ItemView {
     this.searchBar.hidden = false;
     this.searchButton.addClass("is-active");
     this.searchButton.setAttr("aria-expanded", "true");
+    if (this.windowRange.first > 0) this.goToStart();
     this.scroll.scrollTop = 0;
     this.filter.inputEl.focus();
+    this.filter.inputEl.scrollIntoView({ block: "nearest" });
     this.filter.inputEl.select();
+  }
+
+  private goToStart() {
+    this.resetRange();
+    this.renderTasks();
+    this.title.focus({ preventScroll: true });
   }
 
   private resetRange() {
@@ -262,61 +303,133 @@ export class PlannerView extends ItemView {
     }
   }
 
+  private get quickDraft() { return this.quick.for(this.target); }
+
+  private selectDestination(event: MouseEvent) {
+    const draft = this.quickDraft;
+    const menu = new Menu();
+    const choose = (planner: boolean, label: string, symbol: string) => {
+      menu.addItem(item => item.setTitle(label).setIcon(symbol).setChecked(draft.planner === planner).onClick(() => {
+        if (draft !== this.quickDraft || draft.saving) return;
+        draft.planner = planner;
+        this.refreshCapture();
+        this.focusEntry();
+      }));
+    };
+    choose(false, "Today’s daily note", "calendar-days");
+    choose(true, "Planner note for this task", "file-text");
+    if (event.clientX || event.clientY) menu.showAtMouseEvent(event);
+    else {
+      const rect = this.destinationMenu.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.top }, this.contentEl.doc);
+    }
+  }
+
   private buildCapture() {
     const footer = this.contentEl.createDiv({ cls: "td-footer" });
-    this.location = footer.createDiv({ cls: "td-location" });
+    const bar = footer.createDiv({ cls: "td-capture-bar" });
+    this.location = bar.createDiv({ cls: "td-location" });
+    this.destinationMenu = tool(bar, "Choose where to save this task", "chevron-down", e => this.selectDestination(e));
+    this.destinationMenu.setAttr("aria-haspopup", "menu");
+    this.destinationMenu.addClass("td-select-destination");
+    this.jump = tool(bar, "Back to top", "arrow-up-to-line", () => this.goToStart());
+    this.jump.addClass("td-jump");
+    this.mobileUndo = tool(bar, "Undo task change", "undo-2", () => this.changeHistory());
+    this.mobileRedo = tool(bar, "Redo task change", "redo-2", () => this.changeHistory(true));
+    this.mobileUndo.addClass("td-compact-history");
+    this.mobileRedo.addClass("td-compact-history");
     this.preview = button(footer, "Toggle date recognition", "td-plain td-preview", () => {
-      this.literal = !this.literal;
+      this.quickDraft.literal = !this.quickDraft.literal;
       this.updatePreview();
       this.prompt.focus();
     });
     const form = footer.createEl("form", { cls: "td-capture" });
     this.prompt = new TextComponent(form).setPlaceholder("Add a task…").inputEl;
     this.prompt.setAttrs({ "aria-label": "Quick entry", autocomplete: "off", enterkeyhint: "done" });
-    const submit = new ButtonComponent(form).setButtonText("Add").setCta().setDisabled(true);
-    submit.buttonEl.type = "submit";
-    const changed = () => {
-      if (!this.prompt.value) this.literal = false;
-      submit.setDisabled(!this.prompt.value.trim());
+    this.submit = new ButtonComponent(form).setButtonText("Add").setCta().setDisabled(true);
+    this.submit.buttonEl.type = "submit";
+    let composing = false;
+    this.registerDomEvent(this.prompt, "compositionstart", () => { composing = true; });
+    this.registerDomEvent(this.prompt, "compositionend", () => {
+      composing = false;
+      this.quickDraft.text = this.prompt.value;
       this.updatePreview();
+    });
+    this.prompt.oninput = () => {
+      const draft = this.quickDraft;
+      draft.text = this.prompt.value;
+      if (!draft.text) draft.literal = false;
+      this.submit.setDisabled(draft.saving || !draft.text.trim());
+      if (!composing) this.updatePreview();
     };
-    this.prompt.oninput = changed;
     this.prompt.onkeydown = event => {
-      if (!event.isComposing && event.key === "Escape") {
-        this.prompt.value = "";
-        changed();
+      if (!event.isComposing && event.key === "Escape" && !this.quickDraft.saving) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.quick.reset(this.target);
+        this.refreshCapture();
       }
     };
     form.onsubmit = event => {
       event.preventDefault();
-      if (submit.buttonEl.disabled) return;
+      if (composing || this.submit.buttonEl.disabled) return;
+      const destination = this.target;
+      const draft = this.quickDraft;
+      if (draft.saving) return;
       this.run(async () => {
         const task = this.captureTask();
-        const value = this.prompt.value;
-        submit.setDisabled(true);
+        const daily = this.dailyEntry();
+        const path = this.displayedDaily;
+        draft.saving = true;
+        this.refreshCapture();
         try {
-          if (this.dailyEntry()) await this.plugin.store.addToDaily(task, localDay(), this.displayedDaily);
+          if (daily) await this.plugin.store.addToDaily(task, localDay(), path);
           else await this.plugin.store.write(null, [task]);
-          if (value === this.prompt.value) this.prompt.value = "";
-          if (!belongs(task, this.target.list, localDay()) || this.filter.getValue()) new Notice("Task added.");
-          this.prompt.focus();
-        } finally { changed(); }
+          this.quick.reset(destination);
+          if (!same(this.target, destination) || !belongs(task, this.target.list, localDay()) || this.filter.getValue()) {
+            new Notice("Task added.");
+          }
+        } finally {
+          draft.saving = false;
+          if (same(this.target, destination) && this.contentEl.isConnected) {
+            this.refreshCapture();
+            const active = this.prompt.doc.activeElement;
+            if (active === this.submit.buttonEl || active === this.prompt.doc.body) this.focusEntry();
+          }
+        }
       });
     };
   }
 
-  private dailyEntry() {
+  private canChoose() {
     return this.target.list === "today" && this.plugin.settings.todayToDaily;
   }
 
+  private dailyEntry() {
+    return this.canChoose() && !this.quickDraft.planner;
+  }
+
+  private refreshCapture() {
+    const draft = this.quickDraft;
+    if (this.prompt.value !== draft.text) this.prompt.value = draft.text;
+    this.prompt.readOnly = draft.saving;
+    this.submit.setButtonText(draft.saving ? "Saving…" : "Add").setDisabled(draft.saving || !draft.text.trim());
+    this.destinationMenu.hidden = !this.canChoose();
+    this.destinationMenu.disabled = draft.saving;
+    this.preview.disabled = draft.saving;
+    this.prompt.placeholder = this.dailyEntry() ? "Add to today’s daily note…" : "Add a task…";
+    this.storage();
+    this.updatePreview();
+  }
+
   private captureTask() {
-    return capture(this.prompt.value, this.base(), localDay(), this.plugin.settings.parseDates && !this.literal);
+    return capture(this.prompt.value, this.base(), localDay(), this.plugin.settings.parseDates && !this.quickDraft.literal);
   }
 
   private updatePreview() {
     this.preview.empty();
     if (!this.prompt.value.trim() || !this.plugin.settings.parseDates) return;
-    if (this.literal) { this.preview.setText("Using exact wording · Recognize dates"); return; }
+    if (this.quickDraft.literal) { this.preview.setText("Using exact wording · Recognize dates"); return; }
     try {
       const task = this.captureTask();
       if (task.title === this.prompt.value.trim()) return;
@@ -348,14 +461,17 @@ export class PlannerView extends ItemView {
       const target = this.location.createSpan({ cls: "td-destination", attr: { dir: "auto" } });
       const start = label.indexOf(path);
       const folder = path.slice(0, path.lastIndexOf("/") + 1);
-      if (start >= 0 && folder) {
-        target.appendText(label.slice(0, start));
-        target.createSpan({ cls: "td-folder", text: folder });
-        target.appendText(label.slice(start + folder.length));
+      if (start >= 0) {
+        target.createSpan({ cls: "td-location-prefix", text: label.slice(0, start) });
+        if (folder) target.createSpan({ cls: "td-folder", text: folder });
+        target.appendText(path.slice(folder.length, -3));
+        target.createSpan({ cls: "td-extension", text: path.slice(-3) });
+        target.appendText(label.slice(start + path.length));
       } else target.setText(label);
       this.location.setAttr("title", label);
     }
     this.prompt.setAttr("aria-label", "Quick entry · " + label);
+    this.prompt.setAttr("title", label);
     this.welcome.hidden = settings.welcomed;
     if (settings.welcomed) return;
     this.welcome.empty();
@@ -376,21 +492,20 @@ export class PlannerView extends ItemView {
 
   refresh() {
     if (!this.rows) return;
-    this.undo.disabled = !this.plugin.store.history.canUndo;
-    this.redo.disabled = !this.plugin.store.history.canRedo;
+    this.undo.disabled = this.mobileUndo.disabled = !this.plugin.store.history.canUndo;
+    this.redo.disabled = this.mobileRedo.disabled = !this.plugin.store.history.canRedo;
     const notes = this.target.list === "notes";
-    this.prompt.closest<HTMLElement>(".td-footer")!.hidden = notes;
+    this.contentEl.toggleClass("td-notes-list", notes);
+    this.prompt.form!.hidden = notes;
+    this.location.hidden = notes;
     this.contentEl.querySelector<HTMLElement>(".td-new")!.hidden = notes;
-    this.prompt.placeholder = this.dailyEntry() ? "Add to today’s daily note…" : "Add a task…";
-    this.storage();
-    this.prompt.setAttr("title", this.dailyEntry() ? "Save in today’s daily note" : "Save in the planner note");
+    this.refreshCapture();
     const name = this.target.project || lists[this.target.list];
     this.title.empty();
     this.title.createSpan({ text: name, attr: { dir: "auto" } });
     icon(this.title, "chevron-down");
     this.title.setAttr("aria-label", name + ", switch list");
     this.renderTasks();
-    this.updatePreview();
   }
 
   private reload() {
@@ -472,6 +587,7 @@ export class PlannerView extends ItemView {
     const { groups, total } = arrange(sections, section => this.folds.has(this.foldKey(section)));
     this.windowRange = rowWindow(previousRange, total, direction);
     const { first, end } = this.windowRange;
+    this.jump.hidden = first === 0;
     // Preserve the viewport against variable title heights and expanded details
     // when retiring old rows or prepending the preceding page.
     const top = this.scroll.getBoundingClientRect().top;
@@ -580,7 +696,7 @@ export class PlannerView extends ItemView {
       const sample = "Plan the garden today due in 3 days #home";
       new ButtonComponent(empty).setButtonText("Try an example").onClick(() => {
         this.prompt.value = sample;
-        this.literal = false;
+        this.quickDraft.literal = false;
         this.prompt.dispatchEvent(new Event("input"));
         this.prompt.focus();
       });

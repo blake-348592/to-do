@@ -38,6 +38,10 @@ await index.scan();
 const entries = index.entries();
 samples.indexMs = +(performance.now() - start).toFixed(1);
 assert.equal(entries.length, 12000);
+measure("repeatMetadataMs", () => {
+  for (const file of files) index.metadata(file, file.text, app.metadataCache.getFileCache(file));
+});
+assert.equal(index.entries(), entries, "An unchanged vault should reuse the index");
 const plannerEntries = measure("plannerMs", () => readNote(planner).entries);
 assert.equal(plannerEntries.length, 12000);
 const counts = measure("navigationMs", () => choices(entries, day));
@@ -46,6 +50,8 @@ const today = measure("todayMs", () => agenda(entries, "today", day, "", false))
 assert.equal(today[0].rows.length, 12000);
 const filtered = measure("filterMs", () => agenda(entries, "today", day, "review 11999", false));
 assert.equal(filtered[0].rows.length, 1);
+const warm = measure("warmFilterMs", () => agenda(entries, "today", day, "review 11998", false));
+assert.equal(warm[0].rows.length, 1);
 const upcoming = measure("upcomingMs", () => agenda(plannerEntries, "upcoming", day, "", false));
 assert.equal(upcoming.length, 364);
 const usage = process.cpuUsage(cpu);

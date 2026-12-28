@@ -1,9 +1,10 @@
 import {
-  AbstractInputSuggest, ButtonComponent, DropdownComponent, Modal, Notice, Setting,
+  AbstractInputSuggest, ButtonComponent, DropdownComponent, Menu, Modal, Notice, Setting,
   TextAreaComponent, TextComponent, ToggleComponent
 } from "obsidian";
+import { tool } from "./controls.ts";
 import type ToDoPlugin from "./main.ts";
-import { frequencies, localDay } from "./dates.ts";
+import { addDays, frequencies, localDay } from "./dates.ts";
 import type { Frequency } from "./dates.ts";
 import { capture, draft, stepLines, validate } from "./tasks.ts";
 import type { Lane, Task } from "./tasks.ts";
@@ -47,6 +48,27 @@ function dateTime(parent: HTMLElement, name: string, day: string, time: string) 
   const clock = row.controlEl.createEl("input", { type: "time", attr: { "aria-label": name + " time" } });
   date.value = day;
   clock.value = time;
+  const pick = tool(row.nameEl, "Quick dates for " + name.toLowerCase(), "calendar-days", event => {
+    const menu = new Menu();
+    const today = localDay();
+    const option = (label: string, value: string) => menu.addItem(item => item.setTitle(label)
+      .setChecked(date.value === value).onClick(() => {
+        date.value = value;
+        if (!value) clock.value = "";
+        date.dispatchEvent(new Event("change", { bubbles: true }));
+      }));
+    option("Today", today);
+    option("Tomorrow", addDays(today, 1));
+    option("In a week", addDays(today, 7));
+    menu.addSeparator();
+    option("Clear date and time", "");
+    if (event.clientX || event.clientY) menu.showAtMouseEvent(event);
+    else {
+      const rect = pick.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom }, pick.doc);
+    }
+  });
+  pick.setAttr("aria-haspopup", "menu");
   return [date, clock] as const;
 }
 
@@ -95,9 +117,12 @@ abstract class FormModal extends Modal {
     const submit = new ButtonComponent(buttons).setButtonText(label).setCta();
     submit.buttonEl.type = "submit";
     submit.buttonEl.setAttr("form", form.id);
+    let composing = false;
+    form.addEventListener("compositionstart", () => { composing = true; });
+    form.addEventListener("compositionend", () => { composing = false; });
     form.onsubmit = event => {
       event.preventDefault();
-      if (submit.buttonEl.disabled) return;
+      if (composing || submit.buttonEl.disabled) return;
       submit.setDisabled(true);
       void save().then(() => this.close()).catch((error: unknown) => {
         warning.setText(message(error));

@@ -1,26 +1,34 @@
-# To Do 0.4.0
+# To Do 0.5.0
 
 Private test build for Obsidian 1.13.0 and later. The [installation guide](../README.md#try-the-plugin) explains how to try it in a separate vault. Back up the vault before upgrading. Keep your notes and saved plugin settings. Replace only the three installation files.
 
-## Changes
+## Changes in 0.5.0
 
-- Today quick entry uses the daily note by default. Choose a unique heading in settings. Capture stays above child sections and stops if the destination changes while saving.
-- The planner skips indented code and template scripts while retaining nested tasks. Renames preserve supported trailing Tasks and Dataview fields.
-- Open editors, disk contents and target files are checked before a write. A missing planner prompts recovery. Unavailable files can be rescanned. An interrupted rename offers the unsaved title for copying until the tab closes.
-- A first-run introduction and destination labels explain storage. Planner tabs remember collapsed sections and expanded details. Dragging by a handle no longer opens mobile quick actions.
-- The benchmark covers large source and planner lists. Date formatting and Tomorrow counts reuse calendar calculations.
+- Large lists keep up to 144 rows loaded. Scrolling preserves the first visible task. Collapsed sections skip hidden rows and still participate in search.
+- The index skips unchanged note events. Filters reuse search text, scheduled lists skip unnecessary sorting and the clock wakes at local midnight or on resume.
+- Short windows scroll the quick-entry area with the task list. Narrow panes have undo and redo controls. The task editor offers shortcuts for common start dates and deadlines.
+- Each list and project holds its own draft while the tab is open. Today keeps the daily note as the default and allows a single capture to the planner note.
 
-## Checks completed for this build
+## Checks completed
 
 | Area | Evidence |
 | --- | --- |
-| Automated checks | 78 tests, Obsidian lint rules, production build and type checks with the 1.13.0 and 1.16.0 API definitions. |
-| Upgrade | Generated the sample planner from each of 0.1.0, 0.2.0 and 0.3.0. Renamed and restored all eight tasks per file with byte-for-byte comparisons. Checked preference loading from each version. |
-| macOS | Obsidian 1.16.2 in an isolated vault. Checked daily capture and undo, nested sections, code examples, changed files, title recovery, a damaged planner, open and closed note edits, reload, keyboard focus, light and dark appearance, and the Minimal theme. |
-| Mobile emulation | Checked widths of 320, 390 and 820 pixels, the task editor, touch reordering, undo and swipe behavior. |
-| Large vault | A synthetic note brought the test vault to 12,018 tasks. In one warm run the index was available 73 ms after beginning plugin enablement. All open mounted 80 rows initially. Filtering reached the last generated item. This measures plugin reload on one machine. |
-| Data processing | One Node benchmark with 12,000 planner and 12,000 source tasks reported 32 ms for source indexing, 26 ms for planner parsing and about 8.3 MiB of additional retained heap. Timing varies by runtime, machine and vault. |
-| Other plugins | Markdown fixtures cover Tasks emoji fields, Dataview inline fields, Templater blocks and a nested date format shared with Periodic Notes. To Do reads the core Daily notes configuration. |
+| Build | 86 automated tests, Obsidian lint rules, production build and type checks against the 1.13.0 and 1.16.0 API definitions. |
+| Upgrade | Preference fixtures for 0.1.0 through 0.4.0, plus the previous private build’s sample vault. |
+| Desktop | Obsidian 1.16.2 on macOS. Checked scrolling in both directions, an inline draft and text selection, folded sections and the last result in a 12,018-task vault. |
+| Mobile emulation | Portrait widths of 320, 390 and 820 pixels, a 740 × 325 landscape view, separate drafts, one-time capture destinations, duplicate submissions, date shortcuts, undo and redo. |
+| Compatibility | Markdown fixtures for Tasks, Dataview, Templater and Periodic Notes. The plugin uses the core Daily notes configuration. |
+
+### In-app performance sample
+
+A single test vault contained 12,018 tasks. In All open, load six additional batches, refresh the view, then send five identical metadata events for the note containing 12,000 tasks. These figures describe individual warm runs on the same Mac. They do not predict performance on another device.
+
+| Measurement | 0.4.0 | 0.5.0 |
+| --- | ---: | ---: |
+| Rows mounted after six batches | 560 | 144 |
+| Time inside the view refresh | 87 ms | 26 ms |
+| Five repeated metadata events | 71 ms | 4 ms |
+| Extra view refreshes from those events | 1 | 0 |
 
 ## Before public distribution
 

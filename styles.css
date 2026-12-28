@@ -439,7 +439,34 @@ body:not(.is-mobile) .td-host .td-footer {
   overflow-wrap: anywhere;
   --icon-size: var(--icon-xs);
 }
-.td-host .td-location { margin-block-end: var(--size-4-2); }
+.td-host .td-capture-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  margin-block-end: var(--size-4-2);
+}
+.td-host .td-capture-bar .td-location { min-width: 0; }
+.td-host .td-capture-bar > button { flex-shrink: 0; }
+.td-host .td-select-destination { --icon-size: var(--icon-s); }
+.td-host .td-capture-bar .td-compact-history { display: none; }
+.td-host .td-capture-bar .td-jump,
+.td-host .td-capture-bar .td-jump[hidden] + .td-compact-history { margin-inline-start: auto; }
+.td-host.td-notes-list .td-footer:has(.td-jump[hidden]) { display: none; }
+.td-host .td-search:not([hidden]) { display: flex; align-items: center; gap: var(--size-4-2); }
+.td-host .td-search .search-input-container { min-width: 0; }
+.td-host .td-section-name .tree-item-flair { font: var(--font-ui-smaller) var(--font-interface); color: var(--text-muted); }
+@container planner (max-width: 520px) {
+  .td-host .td-capture-bar .td-compact-history { display: inline-flex; }
+  .td-host.td-notes-list .td-footer:has(.td-compact-history:enabled) { display: block; }
+}
+.is-mobile .td-host .td-capture-bar { gap: var(--size-2-1); margin-block-end: var(--size-4-1); }
+.is-mobile .td-host .td-capture-bar button:not([hidden]) {
+  min-height: var(--size-4-9);
+  min-width: var(--size-4-9);
+  justify-content: center;
+}
+.is-mobile .td-host .td-actions-menu { min-height: var(--size-4-8); min-width: var(--size-4-8); }
+.is-mobile .td-host .td-capture input { font-size: max(var(--font-text-size), var(--font-ui-medium)); }
 .td-host .td-location .td-destination { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @container planner (max-width: 520px) {
   .td-host .td-location .td-folder { display: none; }
@@ -452,3 +479,66 @@ body:not(.is-mobile) .td-host .td-footer {
 }
 .td-host .td-fields { min-width: 0; overflow-wrap: anywhere; }
 .is-mobile .td-editor :is(.td-location, .td-warning) { padding-inline: var(--size-4-3); }
+
+.td-host .td-capture[hidden], .td-host .td-location[hidden], .td-host .td-capture-bar button[hidden] { display: none; }
+.td-editor .td-date .setting-item-name {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.is-mobile .td-editor .td-date .setting-item-name button {
+  min-height: var(--size-4-9);
+  min-width: var(--size-4-9);
+}
+@container planner (max-width: 420px) {
+  .td-host .td-location :is(.td-location-prefix, .td-extension) { display: none; }
+}
+
+/* In a short pane the list and capture area share the same scroll surface. */
+.workspace-leaf-content .view-content.td-host.td-short {
+  overflow-y: auto;
+  overflow-anchor: none;
+  padding-inline: var(--size-4-4);
+  padding-block-start: var(--size-4-2);
+}
+.td-host.td-short :is(.td-page, .td-scroll) { display: contents; }
+.td-host.td-short :is(.td-header, .td-rows, .td-welcome, .td-search, .td-footer) {
+  flex: none;
+  width: 100%;
+  max-width: var(--file-line-width);
+  margin-inline: auto;
+}
+.td-host.td-short .td-header { order: -3; margin-block-end: var(--size-4-1); align-items: center; }
+.td-host.td-short .td-heading h1 { font-size: var(--font-ui-large); }
+.td-host.td-short .td-search { order: -2; }
+.td-host.td-short .td-footer { order: -1; padding-block: var(--size-4-1) var(--size-4-2); }
+.td-host.td-short .td-subtitle { margin-block-start: 0; }
+@container planner (min-width: 540px) {
+  .td-host.td-short .td-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: var(--size-4-2);
+  }
+  .td-host.td-short .td-capture { grid-area: 1 / 2; }
+  .td-host.td-short .td-preview { grid-column: 1 / -1; }
+  .td-host.td-short .td-folder { display: none; }
+}
+@media (max-height: 520px) {
+  .is-mobile .td-editor .td-dialog-footer .modal-button-container {
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: var(--size-4-2);
+    padding-block: var(--size-4-2);
+    margin-block: 0;
+  }
+  .is-mobile .td-editor .td-dialog-footer .modal-button-container button { flex: 1; margin: 0; }
+  .is-mobile .td-editor .td-location {
+    margin-block-start: var(--size-4-1);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    display: block;
+  }
+  .is-mobile .td-editor .td-warning { max-height: 18vh; overflow-y: auto; }
+}

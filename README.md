@@ -2,13 +2,13 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.4.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.5.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
 | <img src="docs/today.png" width="650" alt="Dark theme with the Task lists sidebar, Today, and an expanded checklist"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
 
-See [what changed in 0.4.0](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
+See [what changed in 0.5.0](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
 
 ## Try the plugin
 
@@ -31,14 +31,18 @@ Open `test-vault` as a vault and enable **To Do** there. The demo adds fictional
 
 | Action | Destination |
 | --- | --- |
-| Quick entry at the bottom of Today | Today's daily note, under `## Tasks` |
+| Quick entry in Today | Today's daily note, under `## Tasks` by default |
 | Quick entry in other lists | The planner note, initially `To Do.md` |
 | New task, Add multiple tasks or Create task from selection | The planner note |
 | Edit or complete a task found in a note | The original checkbox in that note |
 
-The label above quick entry shows where the task will be saved. The task editor shows the planner path beside its actions. The first time you open the planner, **Got it** dismisses the introduction.
+The label beside quick entry shows where the task will be saved. When daily capture is on, select the arrow beside the label and choose **Planner note for this task** to make a one-time exception. After a successful save or Escape, Today returns to the daily note. Each list and project keeps its own unfinished entry until you close the tab.
 
-**Upgrading from 0.1.0, 0.2.0 or 0.3.0** keeps your tasks and preferences in place. Replace only the three plugin files, leave `data.json` and your notes in place, then reload the plugin. Older installations without a Today preference use daily capture. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
+On a phone or in a narrow pane, **Undo** and **Redo** appear beside the destination. In short landscape views, quick entry scrolls with the list near the top of the pane.
+
+The task editor shows the planner path beside its actions. The first time you open the planner, **Got it** dismisses the introduction.
+
+**Upgrading from 0.1.0 through 0.4.0** keeps your tasks and preferences in place. Replace only the three plugin files, leave `data.json` and your notes in place, then reload the plugin. Older installations without a Today preference use daily capture. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
 
 ### Daily notes
 
@@ -78,13 +82,14 @@ Obsidian remembers the list, collapsed sections and expanded task details in eac
 
 - **Switch lists** by selecting the list name or running **To Do: Switch list**. Type part of a list or project name and press Enter. Obsidian's Back and Forward actions revisit lists in the same tab.
 - **Dock the lists** with the list icon in the tab header or **To Do: Show task lists**. Drag the Task lists tab to either sidebar. Select a section name to fold or expand it.
-- **Filter** with the search icon or select a tag. Select the tag again to remove it from the filter. Press Escape in the search field to clear and close it.
+- **Filter** with the search icon or select a tag. Select the tag again to remove it from the filter. Matches inside collapsed sections appear automatically. Press Enter to focus the first match. Use **Done** or Escape to clear the search and restore folded sections.
+- **Browse long lists** by scrolling or using Show earlier tasks and Show more tasks. After scrolling several pages, **Back to top** returns to the start.
 - **Set your own shortcuts** in **Settings → Hotkeys**. Search for To Do. The commands for quick entry, filtering, undo and redo apply while the planner is active.
 
 ## Plan a week
 
-- **Capture** in the bottom field of Today. Try `Send proofs tomorrow 2p due in 3 days at 4p #studio`. The preview shows the two dates. Select **Keep wording** to save the phrase literally. Press Enter to save.
-- **Schedule** a planner task from its **… → Edit task** menu. Set a start, deadline, evening flag or repeat. Press ⌘ Enter on macOS or Ctrl Enter on Windows and Linux to save from a multiline field. Dates and times organize the lists. They do not trigger system notifications.
+- **Capture** using quick entry in Today. Try `Send proofs tomorrow 2p due in 3 days at 4p #studio`. The preview shows the two dates. Select **Keep wording** to save the phrase literally. Press Enter to save.
+- **Schedule** a planner task from its **… → Edit task** menu. Set a start, deadline, evening flag or repeat. The calendar beside Start or Deadline offers Today, Tomorrow, In a week and Clear date and time. Press ⌘ Enter on macOS or Ctrl Enter on Windows and Linux to save from a multiline field. Dates and times organize the lists. They do not trigger system notifications.
 - **Organize** by entering a project, such as `Studio / Exhibition`, and a heading, such as `Prints`. Open projects appear in the sidebar. Add space-separated tags to the title and use the filter to combine exact tags with words from titles, notes, projects, headings or steps.
 - **Break down work** with one step per line. Pasted Markdown checkboxes keep their checked state. Select the checklist count on the task to check off individual steps. Use `[[Note]]` links in the notes field to open related material.
 - **Finish** with the checkbox. Completed tasks go to Logbook. Uncheck a task there to reopen it. The menu for a planner task can duplicate it, reschedule it, show it in the note or move it to Trash. Restoring a trashed task keeps its previous state.

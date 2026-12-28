@@ -9,7 +9,8 @@ for (const [version, saved] of [
   ["0.1.0", { ...base, accent: "mint" }],
   ["0.2.0", base],
   ["0.3.0", { ...base, sortByTime: false, todayToDaily: false, discover: true,
-    includeFolders: "Projects", excludeFolders: "Projects/Archive" }]
+    includeFolders: "Projects", excludeFolders: "Projects/Archive" }],
+  ["0.4.0", { ...base, welcomed: true, dailyHeading: "Open work", todayToDaily: true, discover: false }]
 ]) {
   test("upgrade from " + version + " retains the original planner and chosen settings", () => {
     const settings = readSettings(saved);
@@ -18,7 +19,7 @@ for (const [version, saved] of [
     }
     assert.equal("accent" in settings, false);
     assert.equal(settings.welcomed, true);
-    assert.equal(settings.dailyHeading, "Tasks");
+    assert.equal(settings.dailyHeading, saved.dailyHeading ?? "Tasks");
     assert.equal(settings.todayToDaily, saved.todayToDaily ?? true);
     assert.equal(settings.discover, saved.discover ?? false);
     assert.deepEqual(readSettings(settings), settings);
