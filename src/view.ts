@@ -35,6 +35,7 @@ export class PlannerView extends ItemView {
   private plugin: ToDoPlugin;
   target: Destination;
   private edits = new Map<string, TitleEdit>();
+  private drafts = new Set<TitleEdit>();
   private expanded = new Set<string>();
   private folded = new Set<string>();
   private title!: HTMLButtonElement;
@@ -101,10 +102,7 @@ export class PlannerView extends ItemView {
     action(menu, "Add multiple tasks", "list-plus", () => new BatchEditor(this.plugin).open());
     action(menu, "Open today's daily note", "calendar-days", () => this.run(() => this.plugin.store.openDaily()));
     action(menu, "Open planner note", "file-text", () => this.run(() => this.plugin.store.openNote()));
-    action(menu, "Refresh", "refresh-cw", () => this.run(async () => {
-      await this.plugin.store.refresh();
-      await this.plugin.store.rescan();
-    }));
+    action(menu, "Refresh", "refresh-cw", () => this.reload());
     menu.addSeparator();
     action(menu, "Undo", "undo-2", () => this.changeHistory(), !this.plugin.store.history.canUndo);
     action(menu, "Redo", "redo-2", () => this.changeHistory(true), !this.plugin.store.history.canRedo);
@@ -326,6 +324,61 @@ export class PlannerView extends ItemView {
     this.updatePreview();
   }
 
+  private reload() {
+    this.run(async () => {
+      await this.plugin.store.refresh();
+      await this.plugin.store.rescan();
+    });
+  }
+
+  private recover() {
+    const store = this.plugin.store;
+    for (const [key, edit] of this.edits) {
+      if (edit.pending) continue;
+      const current = store.entries.find(row => entryKey(row) === key);
+      if (edit.path === store.path && current?.raw === edit.entry.raw && current?.source?.text === edit.entry.source?.text) continue;
+      this.edits.delete(key);
+      if (edit.text !== edit.entry.task.title && edit.text.trim()) this.drafts.add(edit);
+    }
+    const unavailable = store.index.unavailable;
+    if (!store.error && !unavailable.size && !this.drafts.size) return;
+    const panel = this.rows.createDiv({ cls: "td-recovery", attr: { role: "alert" } });
+    if (store.error) panel.createDiv({ text: store.error });
+    if (unavailable.size) {
+      const paths = Array.from(unavailable);
+      const rest = paths.length > 3 ? " and " + String(paths.length - 3) + " more" : "";
+      panel.createDiv({ text: "Unable to read " + paths.slice(0, 3).join(", ") + rest + ". Check sync or file access." });
+    }
+    for (const draft of this.drafts) {
+      const path = draft.entry.task.sourcePath ?? draft.path;
+      panel.createDiv({ text: "The task in " + path + " changed. Copy your unsaved title before closing this tab." });
+      const line = panel.createDiv({ cls: "td-draft" });
+      const field = new TextComponent(line).setValue(draft.text).inputEl;
+      field.readOnly = true;
+      field.setAttr("aria-label", "Unsaved title");
+      field.onfocus = () => field.select();
+      tool(line, "Copy unsaved title", "copy", () => {
+        field.select();
+        this.run(async () => {
+          await navigator.clipboard.writeText(draft.text);
+          new Notice("Title copied.");
+        });
+      });
+      tool(line, "Dismiss unsaved title", "x", () => {
+        this.drafts.delete(draft);
+        this.renderTasks();
+        this.title.focus();
+      });
+    }
+    const actions = panel.createDiv({ cls: "td-options" });
+    new ButtonComponent(actions).setButtonText("Reload tasks").onClick(() => this.reload());
+    if (store.error && store.missingPlanner) {
+      new ButtonComponent(actions).setButtonText("Create empty planner").onClick(() => this.run(() => store.createPlanner()));
+    } else if (store.error && this.app.vault.getFileByPath(store.path)) {
+      new ButtonComponent(actions).setButtonText("Review planner note").onClick(() => this.run(() => store.openNote()));
+    }
+  }
+
   private visibleRows = 80;
 
   private renderTasks() {
@@ -348,10 +401,8 @@ export class PlannerView extends ItemView {
     const control = oldRow ? Array.from(oldRow.querySelectorAll("input,button")).findIndex(el => el === focus) : -1;
     this.observer?.disconnect();
     this.rows.empty();
-    if (error) {
-      this.rows.createDiv({ cls: "td-warning", text: error, attr: { role: "alert" } });
-      if (!n) return;
-    }
+    this.recover();
+    if (error && !n) return;
     if (!sections.length) {
       this.renderEmpty(query, !entries.length);
       if (control >= 0) this.title.focus();

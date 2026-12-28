@@ -412,3 +412,19 @@ body:not(.is-mobile) .td-host .td-footer {
   background: var(--text-selection);
   border-radius: var(--radius-s);
 }
+
+.td-host :is(.td-recovery, .td-welcome) {
+  display: grid;
+  gap: var(--size-4-2);
+  padding: var(--size-4-3);
+  margin-block-end: var(--size-4-4);
+  background: var(--background-secondary);
+  border-radius: var(--radius-m);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+}
+.td-host .td-recovery { border-inline-start: var(--size-2-2) solid var(--text-warning); }
+.td-host :is(.td-options, .td-draft) { display: flex; gap: var(--size-4-2); align-items: center; min-width: 0; }
+.td-host .td-options { flex-wrap: wrap; }
+.td-host .td-draft input { min-width: 0; flex: 1; }

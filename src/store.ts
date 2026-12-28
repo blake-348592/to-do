@@ -1,5 +1,5 @@
 import { MarkdownView, normalizePath } from "obsidian";
-import type { App, TFile } from "obsidian";
+import type { App, Editor, TFile } from "obsidian";
 import { History, blankNote, change, checkPath, difference, message, readNote, renameTask } from "./notebook.ts";
 import { appendDaily } from "./daily.ts";
 import { DailyNotes } from "./daily-notes.ts";
@@ -15,6 +15,9 @@ import type { Task } from "./tasks.ts";
 export class Store {
   private app: App;
   private heading: () => string;
+  private localEdits = new WeakMap<Editor, { file: TFile; disk: string; value: string }>();
+  private knownPlanner = "";
+  private readonly knownKey = "to-do:planner-path";
   private getPath: () => string;
   private notify: () => void;
   private pending = Promise.resolve();
@@ -30,6 +33,8 @@ export class Store {
 
   constructor(app: App, getPath: () => string, scope: () => Scope & { todayToDaily: boolean; dailyHeading: string }, notify: () => void) {
     this.app = app;
+    const known: unknown = app.loadLocalStorage(this.knownKey);
+    if (typeof known === "string") this.knownPlanner = known;
     this.getPath = getPath;
     this.heading = () => scope().dailyHeading;
     this.notify = () => {
@@ -41,10 +46,26 @@ export class Store {
       const settings = scope();
       if (path === this.daily.template) return false;
       return inScope(path, this.path, settings, settings.todayToDaily && !!this.daily.dayFor(path));
-    }, path => this.daily.dayFor(path), this.notify);
+    }, path => this.daily.dayFor(path), this.notify, file => this.editor(file)?.getValue());
   }
 
-  close() { this.closed = true; }
+  close() {
+    this.closed = true;
+    this.index.close();
+  }
+
+  get missingPlanner() {
+    return this.path === this.knownPlanner && !this.app.vault.getAbstractFileByPath(this.path);
+  }
+
+  createPlanner() {
+    const path = this.path;
+    return this.queue(async () => {
+      if (path !== this.path || this.file() || !this.missingPlanner) throw new Error("Refresh the planner and try again.");
+      await this.app.vault.create(path, blankNote);
+      this.show(path, blankNote);
+    });
+  }
 
   get path(): string {
     return normalizePath(this.getPath());
@@ -59,17 +80,21 @@ export class Store {
   }
 
   private editor(file: TFile) {
+    let active: Editor | undefined;
     for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
       const view = leaf.view;
-      if (view instanceof MarkdownView && view.file === file && view.getMode() === "source") return view.editor;
+      if (!(view instanceof MarkdownView) || view.file !== file || view.getMode() !== "source") continue;
+      if (active && active.getValue() !== view.editor.getValue()) {
+        throw new Error("Two editors disagree. Save or close the other copy, then reload tasks.");
+      }
+      active = view.editor;
     }
+    return active;
   }
 
   refreshSource(file: TFile) {
     if (!this.index.accepts(file.path)) return;
-    const editor = this.editor(file);
-    if (editor) this.index.update(file.path, editor.getValue());
-    else void this.index.read(file);
+    void this.index.read(file);
   }
 
   private queue(job: () => Promise<void>): Promise<void> {
@@ -83,13 +108,20 @@ export class Store {
 
   private show(path: string, text: string | undefined) {
     if (this.closed || path !== this.path) return;
+    if (text !== undefined && this.knownPlanner !== path) {
+      this.knownPlanner = path;
+      this.app.saveLocalStorage(this.knownKey, path);
+    }
+    if (text === undefined && this.missingPlanner) {
+      throw new Error("The planner is missing. Restore " + path + " or select its new path in settings.");
+    }
     if (this.loadedPath === path && text === this.previous && !this.error) return;
     if (this.loadedPath !== path) this.history.sync();
     if (text !== undefined) this.history.sync(text, path);
     else if (this.previous !== undefined) this.history.sync();
     this.loadedPath = path;
-    this.previous = text;
     this.planner = text === undefined ? [] : readNote(text).entries;
+    this.previous = text;
     this.error = "";
     this.notify();
   }
@@ -99,9 +131,10 @@ export class Store {
       const path = this.path;
       try {
         const file = this.file();
-        const text = file ? this.editor(file)?.getValue() ?? await this.app.vault.cachedRead(file) : undefined;
+        const text = file ? this.editor(file)?.getValue() ?? await this.app.vault.read(file) : undefined;
         this.show(path, text);
       } catch (error) {
+        if (this.closed || this.path !== path) return;
         this.error = message(error);
         this.planner = [];
         this.history.sync();
@@ -124,7 +157,10 @@ export class Store {
     const heading = this.heading();
     const path = await this.dailyPath(day);
     if (!this.index.accepts(path)) throw new Error("Check the daily note destination and excluded folders in To Do settings.");
-    await this.commit(path, "edit", text => appendDaily(text, task, day, heading), true, true, day);
+    await this.commit(path, "edit", text => {
+      if (this.heading() !== heading) throw new Error("The daily heading changed. Review your destination and try again.");
+      return appendDaily(text, task, day, heading);
+    }, true, true, day);
   }
 
   async openDaily() {
@@ -192,37 +228,65 @@ export class Store {
   }
 
   private commit(path: string, action: "edit" | "undo" | "redo", update: (text: string) => string, canCreate: boolean, source = false, day = "") {
+    const { vault } = this.app;
+    const original = vault.getFileByPath(path);
     return this.queue(async () => {
-      if (source ? !this.index.accepts(path) : this.path !== path) {
-        throw new Error("The destination changed. Reopen the task.");
-      }
-      const { vault } = this.app;
       const file = source ? vault.getFileByPath(path) : this.file();
+      const verify = () => {
+        if (this.closed || (source ? !this.index.accepts(path) : this.path !== path) ||
+            (day && this.daily.path(day, this.path) !== path) || (original && file !== original) ||
+            vault.getFileByPath(path) !== file || (file && file.path !== path)) {
+          throw new Error("The destination changed. Reload tasks and try again.");
+        }
+      };
+      verify();
       let before = "";
       let after: string;
       if (!file) {
-        if (!canCreate) throw new Error("The note was moved or deleted.");
+        if (!canCreate || (!source && this.missingPlanner)) {
+          throw new Error("The note was moved or deleted. Restore it or choose its new location.");
+        }
         before = day ? await this.daily.seed(day, path) : blankNote;
         const folder = path.slice(0, path.lastIndexOf("/") + 1);
         if (folder && !vault.getFolderByPath(normalizePath(folder))) {
           throw new Error("Choose an existing folder for the planner note.");
         }
+        verify();
         after = update(before);
         await vault.create(path, after);
       } else {
         const editor = this.editor(file);
         if (editor) {
-          before = editor.getValue();
+          // Allow Obsidian time to autosave a previous edit. Never overwrite
+          // an unsaved buffer or force a save over a newer synced version.
+          let disk: string;
+          for (let attempt = 0; ; attempt++) {
+            disk = await vault.read(file);
+            verify();
+            if (this.editor(file) !== editor) throw new Error("The editor changed. Reload tasks and try again.");
+            before = editor.getValue();
+            if (disk === before || disk.replace(/\r\n/g, "\n") === before) break;
+            // Immediate undo or another change in the same editor can beat
+            // autosave. Both sides must still match our last transaction.
+            const pending = this.localEdits.get(editor);
+            if (pending?.file === file && pending.disk === disk && pending.value === before) break;
+            if (attempt >= 10) throw new Error("The open note differs from disk. Check for unsaved or synced changes, then reload tasks.");
+            await new Promise(resolve => window.setTimeout(resolve, 200));
+          }
           after = update(before);
           const diff = difference(before, after);
           editor.replaceRange(diff.replacement, editor.offsetToPos(diff.start), editor.offsetToPos(diff.end));
+          this.localEdits.set(editor, { file, disk, value: after });
         } else {
           after = await vault.process(file, text => {
+            verify();
+            if (this.editor(file)) throw new Error("The note just opened. Review it and try again.");
             before = text;
             return update(text);
           });
         }
       }
+      if (this.closed || (source ? !this.index.accepts(path) : this.path !== path)) return;
       if (!source && this.loadedPath !== path) {
         this.loadedPath = path;
         this.history.sync();
@@ -233,7 +297,7 @@ export class Store {
         this.notify();
       } else this.show(path, after);
     }).catch((error: unknown) => {
-      if (action !== "edit") this.history.sync();
+      if (action !== "edit" && !vault.getFileByPath(path)) this.history.sync();
       if (source) {
         const file = this.app.vault.getFileByPath(path);
         if (file) this.refreshSource(file);

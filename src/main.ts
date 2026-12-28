@@ -155,7 +155,7 @@ export default class ToDoPlugin extends Plugin {
     this.registerEvent(vault.on("modify", file => changed(file.path)));
     const { index } = this.store;
     this.registerEvent(this.app.metadataCache.on("changed", (file, text, cache) => {
-      if (vault.getFileByPath(file.path) === file) index.update(file.path, text, cache);
+      if (vault.getFileByPath(file.path) === file) index.metadata(file, text, cache);
     }));
     this.registerEvent(vault.on("delete", file => { index.forget(file.path); changed(file.path); }));
     this.registerEvent(vault.on("rename", (file, old) => {
@@ -178,8 +178,7 @@ export default class ToDoPlugin extends Plugin {
     }));
     const editing = new Map<TFile, number>();
     this.register(() => { for (const timer of editing.values()) window.clearTimeout(timer); });
-    this.registerEvent(workspace.on("editor-change", (_, view) => {
-      const file = view.file;
+    const refreshEditor = (file: TFile | null) => {
       if (!file) return;
       changed(file.path);
       if (!index.accepts(file.path)) return;
@@ -188,7 +187,11 @@ export default class ToDoPlugin extends Plugin {
         editing.delete(file);
         if (vault.getFileByPath(file.path) === file) this.store.refreshSource(file);
       }, 200));
-    }));
+    };
+    this.registerEvent(workspace.on("editor-change", (_, view) => refreshEditor(view.file)));
+    // A view can briefly expose an empty editor during file load, including
+    // while processing metadata from the preceding write.
+    this.registerEvent(workspace.on("file-open", refreshEditor));
     workspace.onLayoutReady(() => {
       this.registerEvent(vault.on("create", file => {
         changed(file.path);
