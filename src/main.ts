@@ -1,5 +1,6 @@
 import { Notice, Platform, Plugin, PluginSettingTab, normalizePath } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
+import { TaskDrag } from "./drag.ts";
 import { localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { checkPath, message } from "./notebook.ts";
@@ -12,7 +13,7 @@ import type { List } from "./tasks.ts";
 import { PlannerView, VIEW_TYPE } from "./view.ts";
 
 const initial = {
-  note: "To Do.md", openList: "today" as List, parseDates: true, groupToday: false
+  sortByTime: true, note: "To Do.md", openList: "today" as List, parseDates: true, groupToday: false
 };
 
 function readSettings(raw: unknown) {
@@ -23,6 +24,7 @@ function readSettings(raw: unknown) {
     settings.openList = raw.openList as List;
   }
   if ("parseDates" in raw && typeof raw.parseDates === "boolean") settings.parseDates = raw.parseDates;
+  if ("sortByTime" in raw && typeof raw.sortByTime === "boolean") settings.sortByTime = raw.sortByTime;
   if ("groupToday" in raw && typeof raw.groupToday === "boolean") settings.groupToday = raw.groupToday;
   return settings;
 }
@@ -42,6 +44,8 @@ class Preferences extends PluginSettingTab {
       { name: "Opening list", control: { type: "dropdown", key: "openList", options: lists } },
       { name: "Recognize dates in quick entry", desc: "Try tomorrow at 2pm due next Friday.",
         control: { type: "toggle", key: "parseDates" } },
+      { name: "Sort by time", desc: "Sort scheduled lists by time. Reordering a scheduled list switches to Markdown order.",
+        control: { type: "toggle", key: "sortByTime" } },
       { name: "Group today by project", control: { type: "toggle", key: "groupToday" } }
     ];
   }
@@ -56,6 +60,7 @@ class Preferences extends PluginSettingTab {
 export default class ToDoPlugin extends Plugin {
   override settings = { ...initial };
   store!: Store;
+  readonly drag = new TaskDrag();
   current: Destination = destination(null, initial.openList);
   private pending?: number;
   private today = localDay();
@@ -65,6 +70,7 @@ export default class ToDoPlugin extends Plugin {
     this.current = destination(null, this.settings.openList);
     this.store = new Store(this.app, () => this.settings.note, () => this.updateViews());
     this.register(() => {
+      this.drag.stop();
       this.store.close();
       window.clearTimeout(this.pending);
     });

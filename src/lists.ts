@@ -1,8 +1,10 @@
-import { FuzzySuggestModal, ItemView, renderMatches, setTooltip } from "obsidian";
+import { FuzzySuggestModal, ItemView, Notice, renderMatches, setTooltip } from "obsidian";
 import type { FuzzyMatch, WorkspaceLeaf } from "obsidian";
 import { button, disclose, icon, tool } from "./controls.ts";
 import { localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
+import { movable } from "./moves.ts";
+import { message } from "./notebook.ts";
 import type ToDoPlugin from "./main.ts";
 import { choices, same } from "./navigation.ts";
 import type { Choice, Destination } from "./navigation.ts";
@@ -14,11 +16,12 @@ export class ListPicker extends FuzzySuggestModal<Choice> {
   private items: Choice[];
   private choose: (target: Destination) => void;
 
-  constructor(plugin: ToDoPlugin, choose: (target: Destination) => void) {
+  constructor(plugin: ToDoPlugin, choose: (target: Destination) => void, moving = false) {
     super(plugin.app);
     this.items = choices(plugin.store.entries, localDay());
+    if (moving) this.items = this.items.filter(movable);
     this.choose = choose;
-    this.setPlaceholder("Find a list or project…");
+    this.setPlaceholder(moving ? "Move to a list or project…" : "Find a list or project…");
     this.emptyStateText = "No matching lists or projects";
   }
 
@@ -103,6 +106,11 @@ export class ListsView extends ItemView {
         el.createSpan({ cls: "tree-item-inner", text: item.name });
         if (item.project) setTooltip(el, item.project);
         if (item.count) el.createSpan({ cls: "tree-item-flair", text: String(item.count) });
+        if (movable(item)) this.plugin.drag.target(el, entry => ({
+          mark: "into", apply: () => {
+            void this.plugin.store.move(entry, { destination: item }).catch((error: unknown) => new Notice(message(error)));
+          }
+        }));
         this.links.set(el, item);
         if (focused && same(focused, item)) el.focus({ preventScroll: true });
       }

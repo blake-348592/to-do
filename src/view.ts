@@ -9,6 +9,7 @@ import { ListPicker } from "./lists.ts";
 import type ToDoPlugin from "./main.ts";
 import { destination, icons, same } from "./navigation.ts";
 import type { Destination } from "./navigation.ts";
+import type { Move } from "./moves.ts";
 import { message } from "./notebook.ts";
 import type { Entry } from "./notebook.ts";
 import { belongs, capture, draft, duplicate, lists, tags, toggle } from "./tasks.ts";
@@ -153,6 +154,7 @@ export class PlannerView extends ItemView {
   }
 
   override onClose(): Promise<void> {
+    this.plugin.drag.stop();
     this.observer?.disconnect();
     this.contentEl.empty();
     this.contentEl.removeClass("td-host");
@@ -314,7 +316,7 @@ export class PlannerView extends ItemView {
     const { list, project } = this.target;
     const today = localDay();
     const query = this.filter.getValue();
-    const sections = agenda(entries, list, today, query, this.plugin.settings.groupToday, project);
+    const sections = agenda(entries, list, today, query, this.plugin.settings.groupToday, project, this.plugin.settings.sortByTime);
     const n = sections.reduce((total, section) => total + section.rows.length, 0);
     const day = list === "tomorrow" ? addDays(today, 1) : today;
     const prefix = ["today", "tomorrow"].includes(list) ? displayDate(day, today, true) + " · " : "";
@@ -355,7 +357,7 @@ export class PlannerView extends ItemView {
         const section = sections[sectionIndex]!;
         if (rowIndex === 0) container = this.renderSection(section, more);
         while (rowIndex < section.rows.length && count < end) {
-          const row = this.renderRow(container, section.rows[rowIndex++]!, today, section.day);
+          const row = this.renderRow(container, section.rows[rowIndex++]!, today, section);
           row.dataset.index = String(count);
           if (oldKey && row.dataset.key === oldKey) replacement = row;
           if (count === Math.min(index, n - 1)) adjacent = row;
@@ -430,9 +432,37 @@ export class PlannerView extends ItemView {
         fold.createSpan({ text: label });
         disclose(fold, body, !this.folded.has(label));
       } else heading.createSpan({ cls: "td-section-name td-free-day", text: label });
+      this.plugin.drag.target(heading, entry => this.sectionDrop(entry, section));
       if (day) tool(heading, "Add task for " + label, "plus", () => this.edit({ ...this.base(), start: day }));
     }
     return body;
+  }
+
+  private sectionDrop(entry: Entry, section: Section) {
+    if (section.rows.includes(entry)) return;
+    const first = section.rows[0]?.task;
+    const { list, project } = this.target;
+    let move: Move | undefined;
+    if (section.day) move = { day: section.day };
+    else if (project && first) move = { heading: first.heading };
+    else if (list === "today" && first && (!this.plugin.settings.groupToday || first.evening)) move = { evening: first.evening };
+    else if (first && ["anytime", "someday", "today"].includes(list)) move = { project: first.project, daytime: list === "today" };
+    if (!move) return;
+    const destination = move;
+    return { mark: "into" as const, apply: () => this.run(() => this.plugin.store.move(entry, destination)) };
+  }
+
+  private order(section: Section, from: Entry, to: Entry, after: boolean) {
+    this.run(async () => {
+      const { list } = this.target;
+      await this.plugin.store.reorder(section.rows, from, to, after);
+      if (this.plugin.settings.sortByTime && ["today", "tomorrow", "upcoming", "deadlines"].includes(list)) {
+        this.plugin.settings.sortByTime = false;
+        this.plugin.updateViews();
+        await this.plugin.saveData(this.plugin.settings);
+        new Notice("Using Markdown order. Enable Sort by time in To Do settings to switch back.");
+      }
+    });
   }
 
   private renderTitle(titleRow: HTMLElement, entry: Entry, key: string) {
@@ -497,11 +527,21 @@ export class PlannerView extends ItemView {
     return field;
   }
 
-  private renderRow(parent: HTMLElement, entry: Entry, today: string, sectionDay?: string) {
+  private renderRow(parent: HTMLElement, entry: Entry, today: string, section: Section) {
     const t = entry.task;
     const key = t.id || String(entry.from);
     const row = parent.createDiv({ cls: "td-row" });
     row.dataset.key = key;
+    if (!t.done && !t.trash && !this.edits.has(key)) {
+      const grip = icon(row, "grip-vertical", "td-grip");
+      setTooltip(grip, "Drag to move");
+      this.plugin.drag.grip(grip, row, entry);
+      this.plugin.drag.target(row, (from, after) => {
+        if (!section.rows.includes(from)) return this.sectionDrop(from, section);
+        if (from === entry) return;
+        return { mark: after ? "after" : "before", apply: () => this.order(section, from, entry, after) };
+      });
+    }
     const main = row.createDiv({ cls: "td-line" });
     if (t.done) row.addClass("td-done");
     const update = (task: Task) => this.plugin.store.write(entry, [task]);
@@ -534,7 +574,7 @@ export class PlannerView extends ItemView {
       project.createSpan({ text: t.project + (t.heading ? " / " + t.heading : "") });
     }
     if (t.start) {
-      const inHeading = t.start === sectionDay || (this.target.list === "today" && t.start === today);
+      const inHeading = t.start === section.day || (this.target.list === "today" && t.start === today);
       const date = inHeading ? "" : t.start === today ? "Today" : displayDate(t.start, today);
       const evening = t.evening && this.target.list !== "today" ? "Evening" : "";
       const text = [date, evening, t.time].filter(Boolean).join(" ");
@@ -572,11 +612,11 @@ export class PlannerView extends ItemView {
       };
       display();
     }
-    const actions = tool(main, "Actions for " + t.title, "more-horizontal", event => this.rowMenu(event, entry, actions));
+    const actions = tool(main, "Actions for " + t.title, "more-horizontal", event => this.rowMenu(event, entry, actions, section));
     actions.addClass("td-actions-menu");
     row.oncontextmenu = event => {
       event.preventDefault();
-      this.rowMenu(event, entry, row);
+      this.rowMenu(event, entry, row, section);
     };
     return row;
   }
@@ -596,7 +636,7 @@ export class PlannerView extends ItemView {
     el.appendText(notes.slice(offset));
   }
 
-  private rowMenu(event: MouseEvent, entry: Entry, anchor: HTMLElement) {
+  private rowMenu(event: MouseEvent, entry: Entry, anchor: HTMLElement, section: Section) {
     const t = entry.task;
     const menu = new Menu();
     const update = (patch: Partial<Task>) => this.run(() => this.plugin.store.write(entry, [{ ...t, ...patch }]));
@@ -605,6 +645,13 @@ export class PlannerView extends ItemView {
     action(menu, "Duplicate", "copy", () => this.run(() => this.plugin.store.write(null, [duplicate(t)])));
     if (!t.trash && !t.done) {
       menu.addSeparator();
+      const i = section.rows.indexOf(entry);
+      const up = section.rows[i - 1];
+      const down = section.rows[i + 1];
+      if (up) action(menu, "Move up", "arrow-up", () => this.order(section, entry, up, false));
+      if (down) action(menu, "Move down", "arrow-down", () => this.order(section, entry, down, true));
+      action(menu, "Move to…", "folder-input", () => new ListPicker(this.plugin,
+        destination => this.run(() => this.plugin.store.move(entry, { destination })), true).open());
       action(menu, "Today", "star", () => update({ start: localDay(), evening: false, anchor: 0 }));
       action(menu, "This evening", "moon", () => update({ start: localDay(), evening: true, anchor: 0 }));
       action(menu, "Tomorrow", "sunrise", () => update({ start: addDays(localDay(), 1), evening: false, anchor: 0 }));

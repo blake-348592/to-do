@@ -1,6 +1,9 @@
 import { MarkdownView, normalizePath } from "obsidian";
 import type { App, TFile } from "obsidian";
 import { History, blankNote, change, checkPath, difference, message, readNote, renameTask } from "./notebook.ts";
+import { moved, reorder } from "./moves.ts";
+import type { Move } from "./moves.ts";
+import { localDay } from "./dates.ts";
 import type { Entry } from "./notebook.ts";
 import type { Task } from "./tasks.ts";
 
@@ -95,6 +98,15 @@ export class Store {
 
   write(expected: Entry | null, tasks: Task[], path = this.path) {
     return this.commit(path, "edit", text => change(text, expected, tasks), !expected);
+  }
+
+  async move(entry: Entry, destination: Move) {
+    const task = moved(entry.task, destination, localDay());
+    await this.write(entry, [task]);
+  }
+
+  reorder(group: Entry[], from: Entry, to: Entry, after: boolean) {
+    return this.commit(this.path, "edit", text => reorder(text, group, from, to, after), false);
   }
 
   rename(entry: Entry, title: string, path: string) {

@@ -20,7 +20,7 @@ function groupKey(task: Task, list: List, today: string, groupToday: boolean, pr
 }
 
 export function agenda(entries: Entry[], list: List, today: string, query: string, groupToday: boolean,
-  project = ""): Section[] {
+  project = "", sortByTime = true): Section[] {
   const groups = new Map<string, Entry[]>();
   const dated = !project && ["deadlines", "upcoming", "logbook"].includes(list);
   if (!project && list === "upcoming" && !query.trim()) {
@@ -41,7 +41,7 @@ export function agenda(entries: Entry[], list: List, today: string, query: strin
   } else if (list === "today") keys.sort((a, b) => Number(a === "This evening") - Number(b === "This evening"));
   return keys.map(key => {
     const rows = groups.get(key)!;
-    if (["today", "tomorrow", "upcoming", "deadlines"].includes(list)) {
+    if (sortByTime && ["today", "tomorrow", "upcoming", "deadlines"].includes(list)) {
       const time = (task: Task) => list === "deadlines" || (key && key === task.due && key !== task.start)
         ? task.dueTime : task.time;
       rows.sort((a, b) => (time(a.task) || "24").localeCompare(time(b.task) || "24"));
