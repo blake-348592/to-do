@@ -428,3 +428,21 @@ body:not(.is-mobile) .td-host .td-footer {
 .td-host :is(.td-options, .td-draft) { display: flex; gap: var(--size-4-2); align-items: center; min-width: 0; }
 .td-host .td-options { flex-wrap: wrap; }
 .td-host .td-draft input { min-width: 0; flex: 1; }
+
+.td-host .td-location, .td-editor .td-location {
+  font: var(--font-ui-smaller) var(--font-interface);
+  color: var(--text-muted);
+  display: flex;
+  gap: var(--size-4-1);
+  align-items: center;
+  overflow-wrap: anywhere;
+  --icon-size: var(--icon-xs);
+}
+.td-host .td-location { margin-block-end: var(--size-4-2); }
+.td-host .td-location span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.td-editor .td-location { margin-block-start: var(--size-4-3); }
+.td-host :is(.td-recovery, .td-welcome) { font-family: var(--font-interface); }
+:is(.td-host, .td-lists) .clickable-icon:focus-visible {
+  outline: var(--size-2-1) solid var(--background-modifier-border-focus);
+  outline-offset: var(--size-2-1);
+}

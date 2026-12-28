@@ -49,3 +49,12 @@ export function choices(entries: Entry[], today: string): Choice[] {
   }
   return result;
 }
+
+// Store disclosure state per workspace leaf. Filters and unsaved drafts stay
+// in memory. Ignore unexpected values in layouts saved by other versions.
+export function disclosures(state: unknown, key: "folded" | "expanded") {
+  if (!state || typeof state !== "object" || !(key in state)) return;
+  const values: unknown = Reflect.get(state, key);
+  if (!Array.isArray(values)) return;
+  return new Set(values.slice(-256).filter((v): v is string => typeof v === "string" && v.length <= 1024));
+}

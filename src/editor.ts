@@ -87,6 +87,7 @@ abstract class FormModal extends Modal {
     // Keep feedback and submit actions in reach while the form scrolls.
     form.id = "td-form-" + crypto.randomUUID();
     this.footer = this.modalEl.createDiv({ cls: "td-dialog-footer" });
+    this.footer.createDiv({ cls: "td-location", text: "Planner note · " + this.path });
     const warning = this.footer.createDiv({ cls: "td-warning", attr: { role: "alert" } });
     const buttons = this.footer.createDiv({ cls: "modal-button-container" });
     const cancel = new ButtonComponent(buttons).setButtonText("Cancel").onClick(() => this.close());

@@ -7,7 +7,7 @@ import { addDays, displayDate, frequencies, localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { ListPicker } from "./lists.ts";
 import type ToDoPlugin from "./main.ts";
-import { destination, icons, same } from "./navigation.ts";
+import { destination, disclosures, icons, same } from "./navigation.ts";
 import type { Destination } from "./navigation.ts";
 import { peers } from "./moves.ts";
 import type { Move } from "./moves.ts";
@@ -40,6 +40,8 @@ export class PlannerView extends ItemView {
   private folded = new Set<string>();
   private title!: HTMLButtonElement;
   private subtitle!: HTMLElement;
+  private location!: HTMLElement;
+  private welcome!: HTMLElement;
   private scroll!: HTMLElement;
   private rows!: HTMLElement;
   private filter!: SearchComponent;
@@ -64,17 +66,21 @@ export class PlannerView extends ItemView {
 
   override getViewType() { return VIEW_TYPE; }
   override getDisplayText() { return "To Do"; }
-  override getState() { return { ...this.target }; }
+  override getState() {
+    return { ...this.target, folded: [...this.folded].slice(-256), expanded: [...this.expanded].slice(-256) };
+  }
 
   override async setState(state: unknown, result: ViewStateResult) {
     const next = destination(state, this.plugin.settings.openList);
     const changed = !same(this.target, next);
     this.target = next;
+    this.folded = disclosures(state, "folded") ?? this.folded;
+    this.expanded = disclosures(state, "expanded") ?? this.expanded;
     await super.setState(state, result);
     if (changed && this.rows) {
       result.history = true;
       this.resetList();
-    }
+    } else if (this.rows) this.refresh();
     this.plugin.select(next);
   }
 
@@ -88,7 +94,6 @@ export class PlannerView extends ItemView {
   }
 
   private resetList() {
-    this.folded.clear();
     this.visibleRows = 80;
     this.scroll.scrollTop = 0;
     this.closeFilter();
@@ -151,6 +156,7 @@ export class PlannerView extends ItemView {
       this.dismissFilter();
     };
     this.closeFilter();
+    this.welcome = page.createDiv({ cls: "td-welcome" });
     this.rows = page.createDiv({ cls: "td-rows" });
     this.buildCapture();
     this.refresh();
@@ -242,6 +248,7 @@ export class PlannerView extends ItemView {
 
   private buildCapture() {
     const footer = this.contentEl.createDiv({ cls: "td-footer" });
+    this.location = footer.createDiv({ cls: "td-location" });
     this.preview = button(footer, "Toggle date recognition", "td-plain td-preview", () => {
       this.literal = !this.literal;
       this.updatePreview();
@@ -259,7 +266,7 @@ export class PlannerView extends ItemView {
     };
     this.prompt.oninput = changed;
     this.prompt.onkeydown = event => {
-      if (event.key === "Escape") {
+      if (!event.isComposing && event.key === "Escape") {
         this.prompt.value = "";
         changed();
       }
@@ -305,6 +312,42 @@ export class PlannerView extends ItemView {
     } catch (error) { this.preview.setText(message(error) + " Keep wording"); }
   }
 
+  private storage() {
+    const { settings, store } = this.plugin;
+    const daily = this.dailyEntry();
+    let label = "Planner note · " + store.path;
+    if (daily) {
+      try {
+        const path = store.daily.path(localDay(), store.path);
+        label = "Daily note · " + path + " › " + settings.dailyHeading.trim();
+        if (!store.index.accepts(path)) label = "Excluded daily note · " + path;
+      } catch (error) { label = message(error); }
+    }
+    if (this.location.textContent !== label) {
+      this.location.empty();
+      icon(this.location, daily ? "calendar-days" : "file-text");
+      this.location.createSpan({ text: label, attr: { dir: "auto" } });
+      this.location.setAttr("title", label);
+    }
+    this.prompt.setAttr("aria-label", "Quick entry · " + label);
+    this.welcome.hidden = settings.welcomed;
+    if (settings.welcomed) return;
+    this.welcome.empty();
+    this.welcome.createEl("strong", { text: "Your tasks live in Markdown" });
+    const day = settings.todayToDaily ? "Today’s quick entry saves in your daily note. " : "";
+    this.welcome.createDiv({ text: day + "New task and other lists save in " + store.path +
+      ". You can change these destinations and include other folders in To Do settings." });
+    const options = this.welcome.createDiv({ cls: "td-options" });
+    new ButtonComponent(options).setButtonText("Got it").onClick(() => this.run(async () => {
+      settings.welcomed = true;
+      try { await this.plugin.saveData(settings); }
+      catch (error) { settings.welcomed = false; throw error; }
+      this.plugin.updateViews();
+      if (this.target.list === "notes") this.title.focus();
+      else this.focusEntry();
+    }));
+  }
+
   refresh() {
     if (!this.rows) return;
     this.undo.disabled = !this.plugin.store.history.canUndo;
@@ -313,7 +356,7 @@ export class PlannerView extends ItemView {
     this.prompt.closest<HTMLElement>(".td-footer")!.hidden = notes;
     this.contentEl.querySelector<HTMLElement>(".td-new")!.hidden = notes;
     this.prompt.placeholder = this.dailyEntry() ? "Add to today’s daily note…" : "Add a task…";
-    this.prompt.setAttr("aria-label", this.dailyEntry() ? "Quick entry in today’s daily note" : "Quick entry");
+    this.storage();
     this.prompt.setAttr("title", this.dailyEntry() ? "Save in today’s daily note" : "Save in the planner note");
     const name = this.target.project || lists[this.target.list];
     this.title.empty();
@@ -465,12 +508,26 @@ export class PlannerView extends ItemView {
     const empty = this.rows.createDiv({ cls: "td-empty" });
     icon(empty, query ? "search" : icons[this.target.list]);
     if (!query && this.target.list === "notes") {
-      empty.createDiv({ text: this.plugin.settings.discover ? "No open tasks in the selected notes" :
-        "Enable Discover tasks in notes in To Do settings to include other notes." });
+      const { settings } = this.plugin;
+      if (settings.discover) {
+        empty.createDiv({ text: "No open tasks in the selected notes. Check the folders in To Do settings." });
+        new ButtonComponent(empty).setButtonText("Scan again").onClick(() => this.reload());
+      } else {
+        empty.createDiv({ text: "Show Markdown checkboxes from " + (settings.includeFolders || "all vault folders") +
+          ". Exclusions in To Do settings still apply." });
+        new ButtonComponent(empty).setButtonText("Enable task discovery").onClick(() => this.run(async () => {
+          settings.discover = true;
+          try { await this.plugin.saveData(settings); }
+          catch (error) { settings.discover = false; throw error; }
+          await this.plugin.store.rescan();
+          this.plugin.updateViews();
+          this.title.focus();
+        }));
+      }
     } else if (query) {
       empty.createDiv({ text: "No matching tasks" });
       new ButtonComponent(empty).setButtonText("Clear filter").onClick(() => this.dismissFilter());
-    } else if (welcome) {
+    } else if (welcome && this.target.list !== "logbook" && this.target.list !== "trash") {
       empty.createDiv({ text: "Add your first task below or try an example." });
       const sample = "Plan the garden today due in 3 days #home";
       new ButtonComponent(empty).setButtonText("Try an example").onClick(() => {
@@ -481,7 +538,11 @@ export class PlannerView extends ItemView {
       });
     } else {
       const { list } = this.target;
+      const history = list === "trash" || list === "logbook";
       empty.createDiv({ text: list === "trash" ? "Trash is empty" : list === "logbook" ? "No completed tasks" : "No tasks in this list" });
+      if (history) new ButtonComponent(empty).setButtonText("View open tasks").onClick(() =>
+        this.run(() => this.navigate({ list: "all", project: "" })));
+      else new ButtonComponent(empty).setButtonText("Add a task").onClick(() => this.focusEntry());
     }
   }
 
@@ -494,14 +555,16 @@ export class PlannerView extends ItemView {
       const heading = block.createDiv({ cls: "td-section-header" });
       block.prepend(heading);
       if (section.rows.length) {
+        const key = JSON.stringify([this.target.list, this.target.project, day ?? label]);
         const fold = button(heading, label, "td-plain td-section-name", () => {
-          if (this.folded.has(label)) this.folded.delete(label);
-          else this.folded.add(label);
-          disclose(fold, body, !this.folded.has(label));
+          if (this.folded.has(key)) this.folded.delete(key);
+          else this.folded.add(key);
+          disclose(fold, body, !this.folded.has(key));
+          this.app.workspace.requestSaveLayout();
         });
         icon(fold, "chevron-down", "td-chevron");
         fold.createSpan({ text: label });
-        disclose(fold, body, !this.folded.has(label));
+        disclose(fold, body, !this.folded.has(key));
       } else heading.createSpan({ cls: "td-section-name td-free-day", text: label });
       this.plugin.drag.target(heading, entry => this.sectionDrop(entry, section));
       if (day) tool(heading, "Add task for " + label, "plus", () => this.edit({ ...this.base(), start: day }));
@@ -677,6 +740,7 @@ export class PlannerView extends ItemView {
         if (this.expanded.has(key)) this.expanded.delete(key);
         else this.expanded.add(key);
         display();
+        this.app.workspace.requestSaveLayout();
       });
       icon(expand, t.steps.length ? "list-checks" : "sticky-note");
       expand.createSpan({ text: t.steps.length ? String(t.steps.filter(s => s.done).length) + "/" + String(t.steps.length) : "Notes" });

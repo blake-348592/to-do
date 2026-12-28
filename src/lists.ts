@@ -1,12 +1,12 @@
 import { FuzzySuggestModal, ItemView, Notice, renderMatches, setTooltip } from "obsidian";
-import type { FuzzyMatch, WorkspaceLeaf } from "obsidian";
+import type { FuzzyMatch, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { button, disclose, icon, tool } from "./controls.ts";
 import { localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { movable } from "./moves.ts";
 import { message } from "./notebook.ts";
 import type ToDoPlugin from "./main.ts";
-import { choices, same } from "./navigation.ts";
+import { choices, disclosures, same } from "./navigation.ts";
 import type { Choice, Destination } from "./navigation.ts";
 import { draft } from "./tasks.ts";
 
@@ -54,6 +54,14 @@ export class ListsView extends ItemView {
   override getViewType() { return LISTS_VIEW; }
   override getDisplayText() { return "Task lists"; }
 
+  override getState() { return { folded: [...this.folded] }; }
+
+  override async setState(state: unknown, result: ViewStateResult) {
+    this.folded = disclosures(state, "folded") ?? new Set();
+    await super.setState(state, result);
+    this.refresh();
+  }
+
   override onOpen() {
     this.contentEl.empty();
     this.contentEl.addClass("td-lists");
@@ -85,6 +93,7 @@ export class ListsView extends ItemView {
     const scroll = this.tree.scrollTop;
     const focus = this.tree.doc.activeElement;
     const focused = Array.from(this.links).find(([el]) => el === focus)?.[1];
+    const groupFocus = focus?.closest(".td-group")?.getAttribute("aria-label");
     this.tree.empty();
     this.links.clear();
     for (const name of ["Lists", "Planning", "Projects"]) {
@@ -95,9 +104,11 @@ export class ListsView extends ItemView {
         if (this.folded.has(name)) this.folded.delete(name);
         else this.folded.add(name);
         disclose(toggle, body, !this.folded.has(name));
+        this.app.workspace.requestSaveLayout();
       });
       icon(toggle, "chevron-down", "td-chevron");
       toggle.createSpan({ text: name });
+      if (groupFocus === name) toggle.focus({ preventScroll: true });
       const body = group.createDiv({ cls: "td-children" });
       disclose(toggle, body, !this.folded.has(name));
       for (const item of children) {
