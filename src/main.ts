@@ -162,7 +162,19 @@ export default class ToDoPlugin extends Plugin {
       changed(old);
       changed(file.path);
     }));
-    this.registerEvent(workspace.on("editor-change", (_, view) => { if (view.file) changed(view.file.path); }));
+    const editing = new Map<TFile, number>();
+    this.register(() => { for (const timer of editing.values()) window.clearTimeout(timer); });
+    this.registerEvent(workspace.on("editor-change", (_, view) => {
+      const file = view.file;
+      if (!file) return;
+      changed(file.path);
+      if (!index.accepts(file.path)) return;
+      window.clearTimeout(editing.get(file));
+      editing.set(file, window.setTimeout(() => {
+        editing.delete(file);
+        if (vault.getFileByPath(file.path) === file) this.store.refreshSource(file);
+      }, 200));
+    }));
     workspace.onLayoutReady(() => {
       this.registerEvent(vault.on("create", file => {
         changed(file.path);

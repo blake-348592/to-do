@@ -556,17 +556,14 @@ export class PlannerView extends ItemView {
       const check = main.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox",
         attr: { "aria-label": (t.done ? "Reopen " : "Complete ") + t.title } });
       check.checked = t.done;
-      check.disabled = !!entry.source;
-      check.onchange = () => this.run(() => this.plugin.store.write(entry, toggle(t, localDay())));
+      check.onchange = () => this.run(() => entry.source ? this.plugin.store.checkSource(entry, check.checked) :
+        this.plugin.store.write(entry, toggle(t, localDay())));
     }
 
     const body = main.createDiv({ cls: "td-body" });
     const titleRow = body.createDiv({ cls: "td-title-row" });
     const edit = this.edits.get(key);
-    if (entry.source) {
-      const link = button(titleRow, "Open " + t.title, "td-plain td-title", () => this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
-      link.setText(t.title);
-    } else if (edit && edit.path === this.plugin.store.path) this.renderRename(titleRow, key, edit);
+    if (edit && edit.path === this.plugin.store.path) this.renderRename(titleRow, key, edit);
     else this.renderTitle(titleRow, entry, key);
 
     const meta = body.createDiv({ cls: "td-meta" });
@@ -658,7 +655,10 @@ export class PlannerView extends ItemView {
     const update = (patch: Partial<Task>) => this.run(() => this.plugin.store.write(entry, [{ ...t, ...patch }]));
     if (entry.source) {
       action(menu, "Show in note", "file-text", () => this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
-      menu.showAtMouseEvent(event);
+      action(menu, "Rename task", "pencil", () => anchor.closest(".td-row")?.querySelector<HTMLElement>(".td-title")?.click());
+      const box = anchor.getBoundingClientRect();
+      if (event.clientX || event.clientY) menu.showAtMouseEvent(event);
+      else menu.showAtPosition({ x: box.left, y: box.bottom }, this.contentEl.doc);
       return;
     }
     action(menu, "Edit task", "pencil", () => this.edit(t, entry));

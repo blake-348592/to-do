@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { entryKey, inScope, readSource } from "../src/sources.ts";
+import { entryKey, inScope, patchSource, readSource } from "../src/sources.ts";
 import { agenda } from "../src/agenda.ts";
-import { change, blankNote } from "../src/notebook.ts";
+import { change, blankNote, History } from "../src/notebook.ts";
 
 const path = "Work/Notes.md";
 const source = [
@@ -42,4 +42,41 @@ test("the vault index limits eligible lines, groups by path and supports tag and
   assert.equal(notes[0].label,"Work/Notes");
   assert.equal(notes[0].rows.length,1);
   assert.equal(agenda(rows,"logbook","2028-01-01","",false)[0].rows[0].task.title,"Sign off");
+});
+
+test("source patches preserve all other bytes, including IDs, comments, indentation and siblings", () => {
+  const raw = source + "\r\n*  [ ]   Check #lab  <!-- keep -->   ^ref  \r\n";
+  const rows = readSource(path, raw);
+  const entry = rows.at(-1);
+  assert.equal(patchSource(raw,entry,{title:"Inspect [[Plan]] #lab"}), raw.replace("Check #lab","Inspect [[Plan]] #lab"));
+  assert.equal(patchSource(raw,rows[1],{done:false}),raw.replace("[X]","[ ]"));
+  assert.equal(patchSource(raw,rows[3],{done:true}),raw.replace("> + [ ]","> + [x]"));
+  assert.equal(patchSource(raw,rows[1],{done:true}),raw);
+  const lf = raw.replaceAll("\r\n","\n");
+  assert.equal(patchSource(lf,entry,{done:true}),lf.replace("*  [ ]","*  [x]"));
+});
+
+test("a shifted duplicate, a changed sibling or an invalid title cannot overwrite source text", () => {
+  const row = readSource(path,source)[3];
+  for (const text of [source.replace("Sign off","Change"), source.replace("1. [ ] Call","> + [ ] Call")]) {
+    assert.throws(() => patchSource(text,row,{done:true}), /source note changed/);
+  }
+  for (const title of ["", "two\nlines", "text ^other", "text <!-- comment -->", "%%"]) {
+    assert.throws(() => patchSource(source,row,{title}));
+  }
+});
+
+test("undo and redo are chronological across notes and compare both document and path", () => {
+  const h = new History();
+  h.record("A","B","edit","A.md");
+  h.record("B","C","edit","B.md");
+  assert.equal(h.nextPath(false),"B.md");
+  assert.equal(h.target("C",false,"B.md"),"B");
+  h.record("C","B","undo","B.md");
+  assert.equal(h.target("B",false,"A.md"),"A");
+  h.record("B","A","undo","A.md");
+  assert.equal(h.target("A",true,"A.md"),"B");
+  h.record("A","B","redo","A.md");
+  assert.throws(() => h.target("B",true,"A.md"), /changed/);
+  assert.equal(h.canUndo,false);
 });

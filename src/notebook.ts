@@ -150,41 +150,57 @@ export function difference(before: string, after: string) {
   return { start, end: a, replacement: after.slice(start, b) };
 }
 
+interface Edit {
+  path: string;
+  before: string;
+  after: string;
+}
+
+// One chronological undo stack across notes. Each operation is bound to its
+// original path and may only be applied to the exact expected document.
 export class History {
-  private past: string[] = [];
-  private future: string[] = [];
-  private current?: string;
+  private past: Edit[] = [];
+  private future: Edit[] = [];
 
   get canUndo() { return this.past.length > 0; }
   get canRedo() { return this.future.length > 0; }
 
-  sync(text?: string) {
-    if (text === this.current) return;
-    this.current = text;
+  private top(redo: boolean) {
+    const stack = redo ? this.future : this.past;
+    return stack[stack.length - 1];
+  }
+
+  nextPath(redo: boolean) { return this.top(redo)?.path; }
+
+  sync(text?: string, path = "") {
+    if (text !== undefined) {
+      const after = [...this.past].reverse().find(edit => edit.path === path)?.after;
+      const before = [...this.future].reverse().find(edit => edit.path === path)?.before;
+      if ((after === undefined || after === text) && (before === undefined || before === text)) return;
+    }
     this.past = [];
     this.future = [];
   }
 
-  target(text: string, redo: boolean): string {
-    this.sync(text);
-    const source = redo ? this.future : this.past;
-    const next = source[source.length - 1];
-    if (next === undefined) throw new Error("The note changed. This edit is no longer available.");
-    return next;
+  target(text: string, redo: boolean, path = ""): string {
+    const next = this.top(redo);
+    if (!next || next.path !== path || text !== (redo ? next.before : next.after)) {
+      this.sync();
+      throw new Error("The note changed. This edit is no longer available.");
+    }
+    return redo ? next.after : next.before;
   }
 
-  // Record changes only after the write succeeds.
-  record(before: string, after: string, action: "edit" | "undo" | "redo") {
-    this.sync(before);
+  record(before: string, after: string, action: "edit" | "undo" | "redo", path = "") {
+    this.sync(before, path);
     if (action === "undo") {
       this.past.pop();
-      this.future.push(before);
+      this.future.push({ path, before: after, after: before });
     } else {
       if (action === "redo") this.future.pop();
       else this.future = [];
-      this.past.push(before);
+      this.past.push({ path, before, after });
       if (this.past.length > 20) this.past.shift();
     }
-    this.current = after;
   }
 }

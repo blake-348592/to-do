@@ -2,7 +2,7 @@ import { MarkdownView, normalizePath } from "obsidian";
 import type { App, TFile } from "obsidian";
 import { History, blankNote, change, checkPath, difference, message, readNote, renameTask } from "./notebook.ts";
 import { NoteIndex } from "./indexer.ts";
-import { inScope } from "./sources.ts";
+import { inScope, patchSource } from "./sources.ts";
 import type { Scope } from "./sources.ts";
 import { moved, reorder } from "./moves.ts";
 import type { Move } from "./moves.ts";
@@ -55,6 +55,13 @@ export class Store {
     }
   }
 
+  refreshSource(file: TFile) {
+    if (!this.index.accepts(file.path)) return;
+    const editor = this.editor(file);
+    if (editor) this.index.update(file.path, editor.getValue());
+    else void this.index.read(file);
+  }
+
   private queue(job: () => Promise<void>): Promise<void> {
     const result = this.pending.then(async () => {
       if (this.closed) return;
@@ -68,7 +75,8 @@ export class Store {
     if (this.closed || path !== this.path) return;
     if (this.loadedPath === path && text === this.previous && !this.error) return;
     if (this.loadedPath !== path) this.history.sync();
-    this.history.sync(text);
+    if (text !== undefined) this.history.sync(text, path);
+    else if (this.previous !== undefined) this.history.sync();
     this.loadedPath = path;
     this.previous = text;
     this.planner = text === undefined ? [] : readNote(text).entries;
@@ -111,6 +119,7 @@ export class Store {
   }
 
   write(expected: Entry | null, tasks: Task[], path = this.path) {
+    if (expected?.source) throw new Error("Use the source note for this edit.");
     return this.commit(path, "edit", text => change(text, expected, tasks), !expected);
   }
 
@@ -123,23 +132,38 @@ export class Store {
     return this.commit(this.path, "edit", text => reorder(text, group, from, to, after), false);
   }
 
+  checkSource(entry: Entry, done: boolean) {
+    return this.commitSource(entry, { done });
+  }
+
+  private commitSource(entry: Entry, patch: { done: boolean } | { title: string }) {
+    const path = entry.task.sourcePath;
+    if (!path) throw new Error("This task has no source.");
+    return this.commit(path, "edit", text => patchSource(text, entry, patch), false, true);
+  }
+
   rename(entry: Entry, title: string, path: string) {
+    if (entry.source) return this.commitSource(entry, { title });
     return this.commit(path, "edit", text => renameTask(text, entry, title), false);
   }
 
   undo(redo = false) {
-    return this.commit(this.path, redo ? "redo" : "undo", text => this.history.target(text, redo), false);
+    const path = this.history.nextPath(redo);
+    if (!path) return Promise.resolve();
+    return this.commit(path, redo ? "redo" : "undo", text => this.history.target(text, redo, path), false, path !== this.path);
   }
 
-  private commit(path: string, action: "edit" | "undo" | "redo", update: (text: string) => string, canCreate: boolean) {
+  private commit(path: string, action: "edit" | "undo" | "redo", update: (text: string) => string, canCreate: boolean, source = false) {
     return this.queue(async () => {
-      if (this.path !== path) throw new Error("The planner note has changed. Reopen the planner.");
+      if (source ? !this.index.accepts(path) : this.path !== path) {
+        throw new Error("The destination changed. Reopen the task.");
+      }
       const { vault } = this.app;
-      const file = this.file();
+      const file = source ? vault.getFileByPath(path) : this.file();
       let before = "";
       let after: string;
       if (!file) {
-        if (!canCreate) throw new Error("The planner note was moved or deleted.");
+        if (!canCreate) throw new Error("The note was moved or deleted.");
         const folder = path.slice(0, path.lastIndexOf("/") + 1);
         if (folder && !vault.getFolderByPath(normalizePath(folder))) {
           throw new Error("Choose an existing folder for the planner note.");
@@ -161,14 +185,22 @@ export class Store {
           });
         }
       }
-      if (this.loadedPath !== path) {
+      if (!source && this.loadedPath !== path) {
         this.loadedPath = path;
         this.history.sync();
       }
-      if (before !== after) this.history.record(before, after, action);
-      this.show(path, after);
+      if (before !== after) this.history.record(before, after, action, path);
+      if (source) {
+        this.index.update(path, after);
+        this.notify();
+      } else this.show(path, after);
     }).catch((error: unknown) => {
-      void this.refresh();
+      if (source) {
+        const file = this.app.vault.getFileByPath(path);
+        if (file) this.refreshSource(file);
+        else this.index.forget(path);
+        this.notify();
+      } else void this.refresh();
       throw error;
     });
   }

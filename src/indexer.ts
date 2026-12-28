@@ -23,6 +23,8 @@ export class NoteIndex {
     this.changed = changed;
   }
 
+  accepts(path: string) { return !this.closed && this.eligible(path); }
+
   entries() { return Array.from(this.notes.values()).flat(); }
 
   close() {
