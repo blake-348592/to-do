@@ -27,6 +27,9 @@ npm run demo
 | [agenda.ts](../src/agenda.ts) and [tasks.ts](../src/tasks.ts) | Select, group and sort tasks. Validate capture, repeat copies, steps and search filters. |
 | [dates.ts](../src/dates.ts) | Derives today from the device clock. Performs calendar arithmetic at UTC noon to avoid daylight saving offsets. |
 | [notebook.ts](../src/notebook.ts) | Parses only the bounded Markdown section and validates existing data before edits. Compares the original task block with the latest text. |
+| [drag.ts](../src/drag.ts) and [moves.ts](../src/moves.ts) | Capture mouse, touch and pen events. Validate moves and reorder Markdown blocks while protecting source boundaries. |
+| [indexer.ts](../src/indexer.ts), [sources.ts](../src/sources.ts) and [markdown.ts](../src/markdown.ts) | Use metadata cache positions, folder scope and guarded source snapshots. Yield between batches and ignore outdated reads. |
+| [daily-notes.ts](../src/daily-notes.ts), [daily.ts](../src/daily.ts) and [schedule.ts](../src/schedule.ts) | Read the core Daily notes settings under `vault.configDir`, resolve paths with Obsidian's Moment API, render template placeholders and preserve schedule overrides. |
 | [store.ts](../src/store.ts) | Queues per-vault reads and writes. Uses the open Markdown editor for a range replacement or [Vault.process](https://docs.obsidian.md/plugins/vault) for an atomic background edit. Updates history after a successful write. |
 
 ## Smoke test
@@ -41,6 +44,9 @@ npm run demo
 8. Run **Show task lists**, dock it in a sidebar and switch to a project. Check the active row, Back, Forward and the searchable switcher. Confirm that typing a tag filters tasks, Escape clears it and saving a task returns keyboard focus.
 9. Add more than 160 tasks in a batch. Scroll to the end and edit a task. Check the visible row, scroll position and counts after undo and redo.
 10. In [mobile emulation](https://docs.obsidian.md/plugins/mobile), try a 320-pixel and a 390-pixel viewport. Check the navigation bar, date picker, scrolling form and save button. Confirm behavior on physical devices before distribution.
+11. Rename a task with Enter, cancel with Escape and check an empty title. Drag a task above a sibling, into Tomorrow, then onto a different Upcoming day. Verify the Markdown and undo each edit.
+12. Enable discovery with included and excluded folders. Check duplicate task names, code fences, custom statuses, nested tasks, folder renames and source links. Test completion and renaming with the source open and closed. Change a sibling during an edit and confirm the stale write fails.
+13. Configure a Daily notes folder, a nested date format and a template with Tasks and Journal sections. Capture a plain task and one with a future date in Today. Check both original lines, schedule, journal content, undo, reload and the alternate planner destination. Repeat with discovery off and verify that unrelated notes stay out.
 
 With the [Obsidian CLI](https://obsidian.md/help/cli) enabled and the demo vault open, run
 

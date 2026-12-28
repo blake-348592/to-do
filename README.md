@@ -2,7 +2,7 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.2.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.3.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
@@ -25,6 +25,39 @@ npm run demo
 
 Open `test-vault` as a vault and enable **To Do** there. The demo adds fictional tasks on the first run. Running it again updates the plugin files and keeps your note.
 
+## Where tasks live
+
+| Action | Destination |
+| --- | --- |
+| Quick entry at the bottom of Today | Today's daily note, under `## Tasks` |
+| Quick entry in other lists | The planner note, initially `To Do.md` |
+| New task, Add multiple tasks or Create task from selection | The planner note |
+| Edit or complete a task found in a note | The original checkbox in that note |
+
+**Upgrading from 0.2.0** leaves your existing tasks in place. Today quick entry now uses the daily note by default. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
+
+### Daily notes
+
+Type `Review the mockups #design` in Today and press Enter. Run **To Do: Open today's daily note** to see the resulting `- [ ] Review the mockups #design`. A daily checkbox inherits the note's date. Open tasks carry forward into Today without being copied. Capturing `Review tomorrow` puts the checkbox in today's note and shows it in Tomorrow.
+
+To Do reads the [Daily notes](https://help.obsidian.md/plugins/daily-notes) folder, date format and template settings. With no custom settings it uses `YYYY-MM-DD.md` at the vault root. A missing note is created on capture or when you explicitly open it. A configured template is applied on creation with basic title, date and time substitutions. Use a format that identifies a single day. Template scripts are not executed.
+
+### Tasks from other notes
+
+Turn on **Settings → To Do → Discover tasks in notes**. By default, all visible Markdown folders are eligible. Limit the search with **Included folders** and **Excluded folders**, using comma-separated paths such as `Work, Home/Projects`. Exclusions also apply to daily notes. The dedicated planner and configured daily template are skipped. Daily notes are included separately when Today capture uses them.
+
+Run **To Do: Show tasks from notes** to see open checkboxes grouped by path. Select the filename beneath a task to jump to its line. Changes in the original note update the planner. Use **Refresh tasks from notes** after changing Daily notes settings or to rebuild the index.
+
+Standard `[ ]`, `[x]` and `[X]` list items are supported, including nested tasks. Custom statuses, fenced code, frontmatter and commented examples are skipped. If a note changes during an edit, copy the draft if needed, cancel and reopen the latest task.
+
+## Editing and organizing
+
+- **Rename** by selecting a title. Edit the text and tags together. Enter or the checkmark saves. Escape or the × button cancels.
+- **Move** by dragging the grip to a list or project in the Task lists pane. You can also use **Move to…** from a task's menu. Assigning a project or date keeps the task in its original file.
+- **Reschedule** by dropping on a day in Upcoming. This changes the start date when that date placed the task there, or the deadline when that is the next event. A move that puts the deadline before the start is rejected.
+- **Reorder** by dragging above or below another task in the same section, or choose **Move up** or **Move down**. Reordering a time-sorted list switches the planner to Markdown order. Restore chronological sorting with **Settings → To Do → Sort by time**.
+- **Keep Markdown structure intact** by reordering only adjacent top-level bullet tasks in the same source note. Use the note editor for nested, numbered or separated lists. Planner tasks move together with their notes and steps.
+
 ## Make it your own
 
 **Settings → Appearance** controls the planner's theme, accent and fonts. Task titles, steps, notes and quick entry use your text font and size. Menus, list navigation and task details such as dates use the interface font. If you upgraded from 0.1.0, the old plugin accent is ignored. Your planner note needs no conversion.
@@ -37,10 +70,10 @@ Open `test-vault` as a vault and enable **To Do** there. The demo adds fictional
 ## Plan a week
 
 - **Capture** in the bottom field of Today. Try `Send proofs tomorrow 2p due in 3 days at 4p #studio`. The preview shows the two dates. Select **Keep wording** to save the phrase literally. Press Enter to save.
-- **Schedule** by opening the task title. Set a start, deadline, evening flag or repeat. Press ⌘ Enter on macOS or Ctrl Enter on Windows and Linux to save from a multiline field. Dates and times organize the lists. They do not trigger system notifications.
+- **Schedule** a planner task from its **… → Edit task** menu. Set a start, deadline, evening flag or repeat. Press ⌘ Enter on macOS or Ctrl Enter on Windows and Linux to save from a multiline field. Dates and times organize the lists. They do not trigger system notifications.
 - **Organize** by entering a project, such as `Studio / Exhibition`, and a heading, such as `Prints`. Open projects appear in the sidebar. Add space-separated tags to the title and use the filter to combine exact tags with words from titles, notes, projects, headings or steps.
 - **Break down work** with one step per line. Pasted Markdown checkboxes keep their checked state. Select the checklist count on the task to check off individual steps. Use `[[Note]]` links in the notes field to open related material.
-- **Finish** with the checkbox. Completed tasks go to Logbook. Uncheck a task there to reopen it. The task menu can duplicate a task, reschedule it, show it in the note or move it to Trash. Restoring a trashed task keeps its previous state.
+- **Finish** with the checkbox. Completed tasks go to Logbook. Uncheck a task there to reopen it. The menu for a planner task can duplicate it, reschedule it, show it in the note or move it to Trash. Restoring a trashed task keeps its previous state.
 - **Undo** or redo a planner action from the tab menu or with the curved arrows beside the search button in wide panes. A batch or a completion with a repeat counts as one edit. The last 20 changes are available until the note changes elsewhere, you switch planner notes or the plugin reloads.
 
 ### Choosing a list
@@ -55,6 +88,8 @@ Open `test-vault` as a vault and enable **To Do** there. The demo adds fictional
 | Deadlines | Open tasks grouped by deadline |
 | Repeating | Current repeat rules, grouped by frequency |
 | All open | Every active task, including deferred ones |
+| From notes | Open checkboxes grouped by their source notes |
+| Logbook and Trash | Finished tasks and recoverable planner tasks, respectively |
 
 Quick entry uses the current list or project as a starting point. A typed date can move the new task to another list. English date phrases include `today`, `tonight`, `tomorrow`, `next fri`, `in 3 days`, `2w`, `1mo` and `2028-02-29`. Append `2pm` or `14:00` to a date for a time. Put `due` before a deadline.
 
@@ -70,11 +105,15 @@ Search for **To Do** to open the planner, show Today or Inbox, add a task, add m
 
 ## Storage and privacy
 
-The first saved task creates `To Do.md` in the vault root. **Settings → To Do** lets you choose a different Markdown path in an existing folder, set the opening list, group Today by project and control date recognition. Changing the path switches notes. It leaves the old note in place. Renaming the planner note in Obsidian while the plugin is enabled updates the path.
+The first task saved to the planner creates `To Do.md` in the vault root. **Settings → To Do** lets you choose a different Markdown path in an existing folder, set the opening list, group Today by project and control date recognition. Changing the path switches notes. It leaves the old note in place. Renaming the planner note in Obsidian while the plugin is enabled updates the path.
 
-Only the section between `%% to-do:begin %%` and `%% to-do:end %%` belongs to the planner. A note with missing or duplicate markers is protected from writes. If a different note already uses the default name, choose an unused filename in settings. The plugin does not scan other notes for checkboxes.
+In the dedicated planner note, only the section between `%% to-do:begin %%` and `%% to-do:end %%` belongs to the planner. A note with missing or duplicate markers is protected from writes. If a different note already uses the default name, choose an unused filename in settings.
 
 You can edit checkbox titles or add plain `- [ ]` tasks between the markers. Keep each `%%to-do …%%` comment with its task. These comments store IDs, dates, project details and repeat rules. Keep free-form Markdown outside the markers. If the planner reports a malformed line, review that line in source mode before editing again.
+
+Other notes keep their original Markdown structure. A title edit replaces just the title, and completion changes the checkbox status. Scheduling or assigning a project can add a hidden `%%to-do-schedule …%%` comment to the original line. Keep this comment if you want to retain those details. The full task editor, checklist builder, repeats and Trash are for dedicated planner tasks.
+
+The in-memory index references the text of notes that contain tasks. Undo checks the original file path and contents before applying a change. Undoing the first capture in a new daily note leaves the file and any template content in place.
 
 Tasks, including Trash, remain readable in the vault after disabling To Do. The plugin stores preferences through Obsidian and keeps undo history in memory. It uses no network services, account, telemetry, paid features or files outside the vault. Your own vault sync and backup settings apply.
 
