@@ -413,7 +413,7 @@ body:not(.is-mobile) .td-host .td-footer {
   border-radius: var(--radius-s);
 }
 
-.td-host :is(.td-recovery, .td-welcome) {
+.td-host :is(.td-recovery, .td-welcome):not([hidden]) {
   display: grid;
   gap: var(--size-4-2);
   padding: var(--size-4-3);
@@ -439,7 +439,10 @@ body:not(.is-mobile) .td-host .td-footer {
   --icon-size: var(--icon-xs);
 }
 .td-host .td-location { margin-block-end: var(--size-4-2); }
-.td-host .td-location span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.td-host .td-location .td-destination { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@container planner (max-width: 520px) {
+  .td-host .td-location .td-folder { display: none; }
+}
 .td-editor .td-location { margin-block-start: var(--size-4-3); }
 .td-host :is(.td-recovery, .td-welcome) { font-family: var(--font-interface); }
 :is(.td-host, .td-lists) .clickable-icon:focus-visible {
@@ -447,3 +450,4 @@ body:not(.is-mobile) .td-host .td-footer {
   outline-offset: var(--size-2-1);
 }
 .td-host .td-fields { min-width: 0; overflow-wrap: anywhere; }
+.is-mobile .td-editor :is(.td-location, .td-warning) { padding-inline: var(--size-4-3); }

@@ -315,10 +315,11 @@ export class PlannerView extends ItemView {
   private storage() {
     const { settings, store } = this.plugin;
     const daily = this.dailyEntry();
-    let label = "Planner note · " + store.path;
+    let path = store.path;
+    let label = "Planner note · " + path;
     if (daily) {
       try {
-        const path = store.daily.path(localDay(), store.path);
+        path = store.daily.path(localDay(), store.path);
         label = "Daily note · " + path + " › " + settings.dailyHeading.trim();
         if (!store.index.accepts(path)) label = "Excluded daily note · " + path;
       } catch (error) { label = message(error); }
@@ -326,7 +327,14 @@ export class PlannerView extends ItemView {
     if (this.location.textContent !== label) {
       this.location.empty();
       icon(this.location, daily ? "calendar-days" : "file-text");
-      this.location.createSpan({ text: label, attr: { dir: "auto" } });
+      const target = this.location.createSpan({ cls: "td-destination", attr: { dir: "auto" } });
+      const start = label.indexOf(path);
+      const folder = path.slice(0, path.lastIndexOf("/") + 1);
+      if (start >= 0 && folder) {
+        target.appendText(label.slice(0, start));
+        target.createSpan({ cls: "td-folder", text: folder });
+        target.appendText(label.slice(start + folder.length));
+      } else target.setText(label);
       this.location.setAttr("title", label);
     }
     this.prompt.setAttr("aria-label", "Quick entry · " + label);

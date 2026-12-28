@@ -20,6 +20,9 @@ export class TaskDrag {
   }
 
   grip(el: HTMLElement, row: HTMLElement, entry: Entry) {
+    // A downward drag from the first row can also trigger mobile quick
+    // actions. Keep only touches that start on the grip in this gesture.
+    el.setAttr("data-ignore-swipe", "true");
     el.onpointerdown = event => {
       if (!event.isPrimary || event.button !== 0) return;
       this.stop();
