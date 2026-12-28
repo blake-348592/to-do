@@ -9,6 +9,7 @@ Use Node.js 22.18+ for built-in TypeScript support in the tests and demo script.
 ```sh
 npm ci
 npm run check
+npm run benchmark
 npm run demo
 ```
 
@@ -16,10 +17,24 @@ npm run demo
 - `npm run demo` builds and copies the three installable files to `test-vault/.obsidian/plugins/to-do/`. It creates a dated sample note only if the note is absent. Enable the plugin in this test vault. See [Build a plugin](https://docs.obsidian.md/plugins/build).
 - `npm run dev` watches the source files and rebuilds `main.js` with an inline source map. Refresh the plugin in your test vault after copying changes. Distribute only the production build.
 
+### Minimum API and automation
+
+To check the supported API independently of the current SDK, install the minimum types into a separate directory and run the second TypeScript configuration.
+
+```sh
+npm install --prefix node_modules/.minimum --ignore-scripts --no-save obsidian@1.13.0
+node node_modules/typescript/bin/tsc --noEmit -p tsconfig.minimum.json
+```
+
+The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. It has read-only repository permissions. The [0.4.0 test report](RELEASE.md) tracks the separate in-app checks.
+
+The development-only `minimatch` override replaces the 9.x dependency used by `eslint-plugin-n`. Recheck the override when upgrading Obsidian’s lint configuration.
+
 ## Code map
 
 | File | Responsibility |
 | --- | --- |
+| [settings.ts](../src/settings.ts) | Reads older preferences, preserves explicit destinations and applies first-run defaults. |
 | [main.ts](../src/main.ts) | Registers [commands](https://docs.obsidian.md/plugins/ui/commands), settings, the ribbon, workspace views, file events and day rollover. Uses [component cleanup](https://docs.obsidian.md/plugins/guides/lifecycle-management) and queries the workspace for live views. |
 | [view.ts](../src/view.ts) and [editor.ts](../src/editor.ts) | Render the [planner view](https://docs.obsidian.md/plugins/ui/views), menus and task forms. User input goes into text nodes or form values. |
 | [navigation.ts](../src/navigation.ts) and [lists.ts](../src/lists.ts) | Validate saved destinations and populate the sidebar and list switcher from the same set of counts. |
@@ -47,6 +62,9 @@ npm run demo
 11. Rename a task with Enter, cancel with Escape and check an empty title. Drag a task above a sibling, into Tomorrow, then onto a different Upcoming day. Verify the Markdown and undo each edit.
 12. Enable discovery with included and excluded folders. Check duplicate task names, code fences, custom statuses, nested tasks, folder renames and source links. Test completion and renaming with the source open and closed. Change a sibling during an edit and confirm the stale write fails.
 13. Configure a Daily notes folder, a nested date format and a template with Tasks and Journal sections. Capture a plain task and one with a future date in Today. Check both original lines, schedule, journal content, undo, reload and the alternate planner destination. Repeat with discovery off and verify that unrelated notes stay out.
+14. Start from a blank setup. Dismiss the introduction, fold a group in each pane, expand a checklist and reopen the workspace. Verify the stored controls and the destination label for Today, Inbox and the task editor.
+15. Use a test copy of the planner. Move it outside the vault, reload and confirm that adding a task will not silently replace it. Restore it and reload again. Change a source line in another editor while renaming a task, then verify the recovered draft.
+16. On a phone, drag the first task down using its grip. Confirm the command palette stays closed, and a swipe elsewhere still scrolls. Test the on-screen keyboard, rotated screen and largest supported text setting.
 
 With the [Obsidian CLI](https://obsidian.md/help/cli) enabled and the demo vault open, run
 

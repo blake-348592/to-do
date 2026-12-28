@@ -1,0 +1,44 @@
+name: Report a bug
+description: Help reproduce a problem with To Do.
+body:
+  - type: markdown
+    attributes:
+      value: Use a sample vault and fictional notes. Remove names, private paths and personal information from screenshots and logs.
+  - type: input
+    id: versions
+    attributes:
+      label: To Do and Obsidian versions
+      placeholder: To Do 0.4.0, Obsidian 1.16.2
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device, operating system and theme
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce in a test vault
+      description: Include the list, destination, whether the note was open and relevant settings or plugins.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include any error message and whether you could recover your edit.
+    validations:
+      required: true
+  - type: textarea
+    id: markdown
+    attributes:
+      label: Small fictional Markdown example
+      render: markdown

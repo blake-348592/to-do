@@ -1,0 +1,21 @@
+name: Suggest a feature
+description: Describe a task planning workflow that could be improved.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Use fictional examples and remove private details.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should To Do help?
+      description: Include what you would expect to see in the planner and in Markdown.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you handle it today?

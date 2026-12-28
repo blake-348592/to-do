@@ -2,15 +2,17 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.3.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.4.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
 | <img src="docs/today.png" width="650" alt="Dark theme with the Task lists sidebar, Today, and an expanded checklist"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
 
+See [what changed in 0.4.0](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
+
 ## Try the plugin
 
-Start with a separate vault. A prebuilt installation consists of a folder named `to-do` containing `main.js`, `manifest.json` and `styles.css`.
+Start with a separate vault. Unzip the test package to get a folder named `to-do` containing `main.js`, `manifest.json` and `styles.css`.
 
 1. Put the folder in your test vault's plugin directory. The default path is `.obsidian/plugins/to-do/`.
 2. Reload Obsidian. In **Settings → Community plugins**, enable community plugins for this vault, then switch on **To Do**.
@@ -34,7 +36,9 @@ Open `test-vault` as a vault and enable **To Do** there. The demo adds fictional
 | New task, Add multiple tasks or Create task from selection | The planner note |
 | Edit or complete a task found in a note | The original checkbox in that note |
 
-**Upgrading from 0.2.0** leaves your existing tasks in place. Today quick entry now uses the daily note by default. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
+The label above quick entry shows where the task will be saved. The task editor shows the planner path beside its actions. The first time you open the planner, **Got it** dismisses the introduction.
+
+**Upgrading from 0.1.0, 0.2.0 or 0.3.0** keeps your tasks and preferences in place. Replace only the three plugin files, leave `data.json` and your notes in place, then reload the plugin. Older installations without a Today preference use daily capture. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
 
 ### Daily notes
 
@@ -42,13 +46,21 @@ Type `Review the mockups #design` in Today and press Enter. Run **To Do: Open to
 
 To Do reads the [Daily notes](https://help.obsidian.md/plugins/daily-notes) folder, date format and template settings. With no custom settings it uses `YYYY-MM-DD.md` at the vault root. A missing note is created on capture or when you explicitly open it. A configured template is applied on creation with basic title, date and time substitutions. Use a format that identifies a single day. Template scripts are not executed.
 
+Set **Settings → To Do → Daily note heading** to the text of a unique heading such as `Open tasks`. Omit the `#` symbols. To Do places the new checkbox before child headings such as **Completed**. If the heading is missing, To Do adds it at the end. If two headings match, the entry stays in the input so you can choose a unique heading and retry.
+
 ### Tasks from other notes
 
 Turn on **Settings → To Do → Discover tasks in notes**. By default, all visible Markdown folders are eligible. Limit the search with **Included folders** and **Excluded folders**, using comma-separated paths such as `Work, Home/Projects`. Exclusions also apply to daily notes. The dedicated planner and configured daily template are skipped. Daily notes are included separately when Today capture uses them.
 
 Run **To Do: Show tasks from notes** to see open checkboxes grouped by path. Select the filename beneath a task to jump to its line. Changes in the original note update the planner. Use **Refresh tasks from notes** after changing Daily notes settings or to rebuild the index.
 
-Standard `[ ]`, `[x]` and `[X]` list items are supported, including nested tasks. Custom statuses, fenced code, frontmatter and commented examples are skipped. If a note changes during an edit, copy the draft if needed, cancel and reopen the latest task.
+Standard `[ ]`, `[x]` and `[X]` list items are supported, including nested tasks. Custom statuses, indented and fenced code, frontmatter, Templater expressions and commented examples are skipped. Common Tasks emoji fields and Dataview inline fields following the title remain visible and are preserved on rename. Edit these fields directly in the note. Checking a box changes its status only. To Do does not run another plugin’s recurrence or completion actions.
+
+### Recovering an edit
+
+- If another editor changes a note while you rename a task, copy the unsaved title from the planner before closing the tab. Select **Reload tasks**, check the latest text and reapply the change. Quick entry keeps its text when a save fails.
+- If a note is unavailable, restore access or let sync finish, then select **Reload tasks**. For an open note that differs from disk, review both copies before saving. A stale undo cannot overwrite a newer version.
+- If the remembered planner disappears, restore the note or select its current path in settings. **Create empty planner** starts a blank note at the missing path. It cannot recover the old tasks. For invalid planner markup, use **Review planner note** and check the reported line or section markers.
 
 ## Editing and organizing
 
@@ -59,6 +71,8 @@ Standard `[ ]`, `[x]` and `[X]` list items are supported, including nested tasks
 - **Keep Markdown structure intact** by reordering only adjacent top-level bullet tasks in the same source note. Use the note editor for nested, numbered or separated lists. Planner tasks move together with their notes and steps.
 
 ## Make it your own
+
+Obsidian remembers the list, collapsed sections and expanded task details in each planner tab. The Task lists pane remembers collapsed groups. Search text and unsaved titles stay in memory.
 
 **Settings → Appearance** controls the planner's theme, accent and fonts. Task titles, steps, notes and quick entry use your text font and size. Menus, list navigation and task details such as dates use the interface font. If you upgraded from 0.1.0, the old plugin accent is ignored. Your planner note needs no conversion.
 
@@ -115,6 +129,6 @@ Other notes keep their original Markdown structure. A title edit replaces just t
 
 The in-memory index references the text of notes that contain tasks. Undo checks the original file path and contents before applying a change. Undoing the first capture in a new daily note leaves the file and any template content in place.
 
-Tasks, including Trash, remain readable in the vault after disabling To Do. The plugin stores preferences through Obsidian and keeps undo history in memory. It uses no network services, account, telemetry, paid features or files outside the vault. Your own vault sync and backup settings apply.
+Tasks, including Trash, remain readable in the vault after disabling To Do. The plugin stores preferences through Obsidian, remembers the last planner path in vault-specific local storage on this device and keeps undo history in memory. It uses no network services, account, telemetry or paid features. Your own vault sync and backup settings apply.
 
 See [Development and testing](docs/DEVELOPMENT.md) for implementation notes and checks. The [license](LICENSE) reserves all rights for this private test build.
