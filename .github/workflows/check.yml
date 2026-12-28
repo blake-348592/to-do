@@ -1,0 +1,50 @@
+name: Check To Do
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build and test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - run: npm run benchmark
+      - name: Check minimum Obsidian API
+        shell: bash
+        run: |
+          minimum=$(node -p "require('./manifest.json').minAppVersion")
+          npm install --prefix node_modules/.minimum --ignore-scripts --no-save --no-audit --no-fund "obsidian@$minimum"
+          node node_modules/typescript/bin/tsc --noEmit -p tsconfig.minimum.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: to-do
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            main.js
+            manifest.json
+            styles.css
