@@ -1,6 +1,6 @@
 import { MarkdownView, normalizePath } from "obsidian";
 import type { App, TFile } from "obsidian";
-import { History, blankNote, change, checkPath, difference, message, readNote } from "./notebook.ts";
+import { History, blankNote, change, checkPath, difference, message, readNote, renameTask } from "./notebook.ts";
 import type { Entry } from "./notebook.ts";
 import type { Task } from "./tasks.ts";
 
@@ -95,6 +95,10 @@ export class Store {
 
   write(expected: Entry | null, tasks: Task[], path = this.path) {
     return this.commit(path, "edit", text => change(text, expected, tasks), !expected);
+  }
+
+  rename(entry: Entry, title: string, path: string) {
+    return this.commit(path, "edit", text => renameTask(text, entry, title), false);
   }
 
   undo(redo = false) {

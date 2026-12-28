@@ -366,3 +366,17 @@ body:not(.is-mobile) .td-host .td-footer {
     justify-content: flex-start;
   }
 }
+
+.td-host .td-inline {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.td-host .td-inline input {
+  font: inherit;
+  min-width: 0;
+  height: max(var(--input-height), 2em);
+  flex: 1;
+}
+.td-host .td-title-row .td-warning { font: var(--font-ui-small) var(--font-interface); }

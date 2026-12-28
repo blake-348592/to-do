@@ -20,9 +20,18 @@ function action(menu: Menu, name: string, symbol: string, run: () => void, disab
   menu.addItem(item => item.setTitle(name).setIcon(symbol).setDisabled(disabled).onClick(run));
 }
 
+interface TitleEdit {
+  entry: Entry;
+  path: string;
+  text: string;
+  warning: string;
+  pending: boolean;
+}
+
 export class PlannerView extends ItemView {
   private plugin: ToDoPlugin;
   target: Destination;
+  private edits = new Map<string, TitleEdit>();
   private expanded = new Set<string>();
   private folded = new Set<string>();
   private title!: HTMLButtonElement;
@@ -313,6 +322,8 @@ export class PlannerView extends ItemView {
     const scroll = this.scroll.scrollTop;
     const focus = this.rows.doc.activeElement;
     const oldRow = focus && this.rows.contains(focus) ? focus.closest<HTMLElement>(".td-row") : null;
+    const editing = oldRow?.querySelector<HTMLInputElement>(".td-inline input");
+    const caret = editing && editing === focus ? [editing.selectionStart, editing.selectionEnd] as const : null;
     const oldKey = oldRow?.dataset.key;
     const index = Number(oldRow?.dataset.index);
     const control = oldRow ? Array.from(oldRow.querySelectorAll("input,button")).findIndex(el => el === focus) : -1;
@@ -372,7 +383,11 @@ export class PlannerView extends ItemView {
     if (control >= 0) {
       const row = replacement ?? adjacent;
       const controls = row?.querySelectorAll<HTMLElement>("input,button");
-      (controls?.[control] ?? controls?.[0] ?? this.title).focus({ preventScroll: true });
+      const input = replacement?.querySelector<HTMLInputElement>(".td-inline input");
+      if (caret && input) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(...caret);
+      } else (controls?.[control] ?? controls?.[0] ?? this.title).focus({ preventScroll: true });
     }
   }
 
@@ -420,6 +435,68 @@ export class PlannerView extends ItemView {
     return body;
   }
 
+  private renderTitle(titleRow: HTMLElement, entry: Entry, key: string) {
+    const t = entry.task;
+    const title = button(titleRow, "Rename " + t.title, "td-plain td-title", () => {
+      const edit = { entry, path: this.plugin.store.path, text: t.title, warning: "", pending: false };
+      this.edits.set(key, edit);
+      titleRow.empty();
+      this.renderRename(titleRow, key, edit).select();
+    });
+    title.setAttr("dir", "auto");
+    const labels = tags(t.title);
+    title.setText(t.title.split(/\s+/).filter(word => !labels.includes(word)).join(" ") || t.title);
+    for (const tag of labels) {
+      const el = button(titleRow, "Filter by " + tag, "td-plain td-tag", () => this.filterTag(tag));
+      el.setText(tag);
+      el.setAttr("aria-pressed", String(this.filter.getValue().split(/\s+/).includes(tag)));
+    }
+  }
+
+  private renderRename(parent: HTMLElement, key: string, edit: TitleEdit) {
+    const form = parent.createEl("form", { cls: "td-inline" });
+    const field = new TextComponent(form).setValue(edit.text).onChange(value => { edit.text = value; }).inputEl;
+    field.setAttrs({ "aria-label": "Task title", enterkeyhint: "done", autocomplete: "off", dir: "auto" });
+    field.readOnly = edit.pending;
+    const save = tool(form, "Save title", "check", () => form.requestSubmit());
+    const cancel = tool(form, "Cancel rename", "x", () => finish());
+    save.disabled = cancel.disabled = edit.pending;
+    if (edit.warning) parent.createDiv({ cls: "td-warning", text: edit.warning, attr: { role: "alert" } });
+    const finish = () => {
+      if (edit.pending) return;
+      this.edits.delete(key);
+      this.renderTasks();
+      const row = Array.from(this.rows.querySelectorAll<HTMLElement>(".td-row")).find(el => el.dataset.key === key);
+      (row?.querySelector<HTMLElement>(".td-title") ?? this.title).focus({ preventScroll: true });
+    };
+    form.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === "Escape" || event.key === "Enter" && event.target === field) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") finish();
+        else form.requestSubmit();
+      }
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (edit.pending) return;
+      edit.text = field.value;
+      if (edit.text.trim() === edit.entry.task.title) { finish(); return; }
+      edit.pending = field.readOnly = save.disabled = cancel.disabled = true;
+      void this.plugin.store.rename(edit.entry, edit.text, edit.path).then(() => {
+        edit.pending = false;
+        finish();
+      }).catch((error: unknown) => {
+        edit.pending = false;
+        edit.warning = message(error);
+        this.renderTasks();
+        new Notice(edit.warning);
+      });
+    };
+    return field;
+  }
+
   private renderRow(parent: HTMLElement, entry: Entry, today: string, sectionDay?: string) {
     const t = entry.task;
     const key = t.id || String(entry.from);
@@ -439,15 +516,9 @@ export class PlannerView extends ItemView {
 
     const body = main.createDiv({ cls: "td-body" });
     const titleRow = body.createDiv({ cls: "td-title-row" });
-    const title = button(titleRow, "Edit " + t.title, "td-plain td-title", () => this.edit(t, entry));
-    title.setAttr("dir", "auto");
-    const labels = tags(t.title);
-    title.setText(t.title.split(/\s+/).filter(word => !labels.includes(word)).join(" ") || t.title);
-    for (const tag of labels) {
-      const el = button(titleRow, "Filter by " + tag, "td-plain td-tag", () => this.filterTag(tag));
-      el.setText(tag);
-      el.setAttr("aria-pressed", String(this.filter.getValue().split(/\s+/).includes(tag)));
-    }
+    const edit = this.edits.get(key);
+    if (edit && edit.path === this.plugin.store.path) this.renderRename(titleRow, key, edit);
+    else this.renderTitle(titleRow, entry, key);
 
     const meta = body.createDiv({ cls: "td-meta" });
     const detail = (symbol: string, text: string) => {

@@ -104,19 +104,28 @@ export function readNote(text: string): Notebook {
   return { entries, insert: offsets[last]!, eol };
 }
 
+export function currentEntry(entries: Entry[], expected: Entry): Entry {
+  const current = entries.find(entry => expected.task.id ?
+    entry.task.id === expected.task.id : entry.from === expected.from);
+  if (!current || current.raw !== expected.raw) {
+    throw new Error("This task changed elsewhere. Reopen it before editing.");
+  }
+  return current;
+}
+
+export function renameTask(text: string, expected: Entry, title: string) {
+  const { task, from } = currentEntry(readNote(text).entries, expected);
+  const name = title.trim();
+  validate({ ...task, title: name });
+  const start = from + "- [ ] ".length;
+  return text.slice(0, start) + name + text.slice(start + task.title.length);
+}
+
 export function change(text: string, expected: Entry | null, tasks: Task[]): string {
   const { entries, insert, eol } = readNote(text);
-  let from = insert;
-  let to = insert;
-  if (expected) {
-    const current = entries.find(entry => expected.task.id ?
-      entry.task.id === expected.task.id : entry.from === expected.from);
-    if (!current || current.raw !== expected.raw) {
-      throw new Error("This task changed elsewhere. Reopen it before editing.");
-    }
-    from = current.from;
-    to = current.to;
-  }
+  const current = expected && currentEntry(entries, expected);
+  const from = current?.from ?? insert;
+  const to = current?.to ?? insert;
   const block = tasks.map(task => format(task, eol)).join("");
   const result = text.slice(0, from) + block + text.slice(to);
   readNote(result);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { blankNote, change, checkPath, difference, History, readNote } from "../src/notebook.ts";
+import { blankNote, change, checkPath, difference, History, readNote, renameTask } from "../src/notebook.ts";
 import { draft, stepLines, toggle } from "../src/tasks.ts";
 
 const day = "2027-06-01";
@@ -133,4 +133,20 @@ test("undo and redo preserve the batch, invalidate on external edits and branch 
   assert.equal(history.canRedo, false);
   assert.throws(() => history.target(other + "External", false), /changed/);
   assert.equal(history.canUndo, false);
+});
+
+test("inline renaming preserves the exact Markdown around a title", () => {
+  const raw = blankNote.replace("%% to-do:end", "- [X] Coffee #errands\n  > [[Map]]\n\t- [x] Buy\n%% to-do:end").replaceAll("\n", "\r\n");
+  const edit = first(raw);
+  assert.equal(renameTask(raw, edit, " Tea #shopping "), raw.replace("Coffee #errands", "Tea #shopping"));
+  for (const title of ["", "    ", "Two\nlines", "Title %%marker%%"]) {
+    assert.throws(() => renameTask(raw, edit, title));
+  }
+  assert.throws(() => renameTask(raw.replace("Coffee", "Milk"), edit, "Tea"), /changed elsewhere/);
+});
+
+test("renaming a moved planner task keeps its ID, dates, repeat, and checklist", () => {
+  const raw = change(blankNote, null, [make({ steps: stepLines("Read"), repeat: "weekly" })]);
+  const moved = "Intro\n" + raw;
+  assert.equal(renameTask(moved, first(raw), "Reserve tickets"), moved.replace("Plan a trip #travel", "Reserve tickets"));
 });
