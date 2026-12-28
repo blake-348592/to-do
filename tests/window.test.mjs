@@ -52,8 +52,11 @@ test("the midnight timer follows the local calendar on clock-change days", () =>
 test("compiled filters match free text, source paths, exact tags and updated snapshots", () => {
   const task = {...draft("inbox","2026-03-03"), title:"Sketch #Art/Prints", sourcePath:"Studio/Plans.md",
     steps: [{done:false,title:"Pick ink"}]};
-  const check = taskFilter("  STUDIO  ink   #art/prints ");
+  const cache = new WeakMap();
+  const check = taskFilter("  STUDIO  ink   #art/prints ", cache);
   assert.equal(check(task),true);
+  assert.equal(cache.has(task),true);
+  assert.equal(taskFilter("sketch", cache)(task), true);
   assert.equal(taskFilter("#art")(task),false);
   assert.equal(check({...task, title:"Changed"}),false);
   assert.equal(check({...task, steps:[]}),false);

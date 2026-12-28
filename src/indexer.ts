@@ -9,13 +9,18 @@ interface IndexedNote {
 
 // Metadata can arrive more than once for a single editor operation. A text
 // match is insufficient when the cache has corrected its task positions.
-function sameLines(lines?: number[], cache?: CachedMetadata) {
-  if (!lines || !cache) return !lines && !cache;
+function sameLines(note: IndexedNote, cache?: CachedMetadata) {
+  if (!cache) return !note.lines;
+  // On rename the file can be readable before Obsidian has rebuilt its
+  // metadata. Compare the first cache event directly with the parsed rows.
   let index = 0;
   for (const item of cache.listItems ?? []) {
-    if (item.task !== undefined && lines[index++] !== item.position.start.line) return false;
+    if (item.task === undefined) continue;
+    const expected = note.lines ? note.lines[index] : note.rows[index]?.source?.line;
+    if (expected !== item.position.start.line) return false;
+    index++;
   }
-  return index === lines.length;
+  return index === (note.lines?.length ?? note.rows.length);
 }
 
 export class NoteIndex {
@@ -89,7 +94,7 @@ export class NoteIndex {
     const day = this.daily(path);
     const previous = this.notes.get(path);
     const snapshot = previous?.rows[0]?.source;
-    if (snapshot?.text === text && snapshot.day === day && sameLines(previous?.lines, cache)) return;
+    if (previous && snapshot?.text === text && snapshot.day === day && sameLines(previous, cache)) return;
     const lines = cache ? (cache.listItems ?? []).filter(item => item.task !== undefined)
       .map(item => item.position.start.line) : undefined;
     const rows = lines?.length === 0 ? [] : readSource(path, text, lines && new Set(lines), day);

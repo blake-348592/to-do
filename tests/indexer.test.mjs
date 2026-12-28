@@ -92,3 +92,19 @@ test("unchanged scans and repeated metadata skip redraws while corrected lines a
   index.forget(file.path);
   assert.equal(index.entries().length,0);
 });
+
+test("fresh metadata after a move can reuse uncached rows only if every position agrees", t => {
+  globalThis.window = globalThis;
+  const file = {path:"New/Plan.md"};
+  const text = "- [ ] First\n- [ ] Second";
+  const index = new NoteIndex({}, () => true, () => "", () => {});
+  t.after(() => { index.close(); delete globalThis.window; });
+  index.update(file.path, text);
+  const first = index.entries();
+  index.metadata(file, text, {listItems: [0,1].map(line => ({task:" ",position:{start:{line}}}))});
+  assert.equal(index.entries(), first);
+  index.metadata(file, text, cache);
+  assert.equal(index.entries().length, 1);
+  index.update(file.path, text);
+  assert.equal(index.entries().length, 2);
+});

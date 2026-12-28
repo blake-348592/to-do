@@ -159,21 +159,19 @@ export function belongs(task: Task, list: List, today: string, next?: string): b
   }
 }
 
-// Parse a filter once per list. A task is an immutable snapshot, so cached
-// search text expires with it when an edit replaces the record.
-const searchText = new WeakMap<Task, string>();
-
-export function taskFilter(query: string) {
+// Share search strings only for the lifetime of an active filter. An edit
+// always creates a new task snapshot, leaving the old entry collectible.
+export function taskFilter(query: string, searchText?: WeakMap<Task, string>) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const labels = words.filter(word => word.startsWith("#"));
   const terms = words.filter(word => !word.startsWith("#"));
   if (!words.length) return () => true;
   return (task: Task) => {
-    let content = searchText.get(task);
+    let content = searchText?.get(task);
     if (content === undefined) {
       content = [task.title, task.sourcePath ?? "", task.project, task.heading, task.notes,
         ...task.steps.map(s => s.title)].join(" ").toLowerCase();
-      searchText.set(task, content);
+      searchText?.set(task, content);
     }
     for (const term of terms) if (!content.includes(term)) return false;
     if (!labels.length) return true;

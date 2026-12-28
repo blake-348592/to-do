@@ -26,7 +26,7 @@ npm install --prefix node_modules/.minimum --ignore-scripts --no-save obsidian@1
 node node_modules/typescript/bin/tsc --noEmit -p tsconfig.minimum.json
 ```
 
-The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. It has read-only repository permissions. The [test report](RELEASE.md) tracks the separate in-app checks.
+The GitHub Actions workflow checks the build, tests, synthetic benchmark and minimum API on Linux, macOS and Windows. It retains only the three installable files from the Linux build for seven days. It has read-only repository permissions. The [0.9.0 release candidate report](RELEASE.md) tracks the separate in-app checks.
 
 The development-only `minimatch` override replaces the 9.x dependency used by `eslint-plugin-n`. Recheck the override when upgrading Obsidian’s lint configuration.
 

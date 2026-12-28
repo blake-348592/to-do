@@ -21,13 +21,13 @@ function groupKey(task: Task, list: List, today: string, groupToday: boolean, pr
 }
 
 export function agenda(entries: Entry[], list: List, today: string, query: string, groupToday: boolean,
-  project = "", sortByTime = true): Section[] {
+  project = "", sortByTime = true, searchText?: WeakMap<Task, string>): Section[] {
   const groups = new Map<string, Entry[]>();
   const dated = !project && ["deadlines", "upcoming", "logbook"].includes(list);
   if (!project && list === "upcoming" && !query.trim()) {
     for (let n = 1; n <= 7; n++) groups.set(addDays(today, n), []);
   }
-  const matches = taskFilter(query);
+  const matches = taskFilter(query, searchText);
   const tomorrow = list === "tomorrow" ? addDays(today, 1) : undefined;
   for (const entry of entries) {
     const task = entry.task;

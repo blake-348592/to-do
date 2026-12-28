@@ -2,13 +2,13 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.5.0** is a private test build for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.9.0** is a private release candidate for Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
 | <img src="docs/today.png" width="650" alt="Dark theme with the Task lists sidebar, Today, and an expanded checklist"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
 
-See [what changed in 0.5.0](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
+See [what changed in 0.9.0](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
 
 ## Try the plugin
 
@@ -42,7 +42,7 @@ On a phone or in a narrow pane, **Undo** and **Redo** appear beside the destinat
 
 The task editor shows the planner path beside its actions. The first time you open the planner, **Got it** dismisses the introduction.
 
-**Upgrading from 0.1.0 through 0.4.0** keeps your tasks and preferences in place. Replace only the three plugin files, leave `data.json` and your notes in place, then reload the plugin. Older installations without a Today preference use daily capture. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
+**Upgrading from 0.1.0 through 0.5.0** keeps your tasks and preferences in place. Replace only the three plugin files, leave `data.json` and your notes in place, then reload the plugin. Older installations without a Today preference use daily capture. To keep capturing in the planner note, turn off **Send Today quick entry to the daily note** in **Settings → To Do**.
 
 ### Daily notes
 
@@ -136,4 +136,4 @@ The in-memory index references the text of notes that contain tasks. Undo checks
 
 Tasks, including Trash, remain readable in the vault after disabling To Do. The plugin stores preferences through Obsidian, remembers the last planner path in vault-specific local storage on this device and keeps undo history in memory. It uses no network services, account, telemetry or paid features. Your own vault sync and backup settings apply.
 
-See [Development and testing](docs/DEVELOPMENT.md) for implementation notes and checks. The [license](LICENSE) reserves all rights for this private test build.
+See [Development and testing](docs/DEVELOPMENT.md) for implementation notes and checks. The [license](LICENSE) reserves all rights for this private release candidate.

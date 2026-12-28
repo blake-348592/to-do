@@ -43,6 +43,7 @@ export class PlannerView extends ItemView {
   private folded = new Set<string>();
   private filteredFolds = new Set<string>();
   private filterTimer?: number;
+  private searchText?: WeakMap<Task, string>;
   private windowRange = { first: 0, end: pageSize };
   private title!: HTMLButtonElement;
   private subtitle!: HTMLElement;
@@ -200,6 +201,7 @@ export class PlannerView extends ItemView {
   override onClose(): Promise<void> {
     this.plugin.drag.stop();
     this.quick.clear();
+    this.searchText = undefined;
     this.sizeObserver?.disconnect();
     this.contentEl.removeClass("td-short");
     window.clearTimeout(this.filterTimer);
@@ -577,7 +579,10 @@ export class PlannerView extends ItemView {
     const { list, project } = this.target;
     const today = localDay();
     const query = this.filter.getValue();
-    const sections = agenda(entries, list, today, query, this.plugin.settings.groupToday, project, this.plugin.settings.sortByTime);
+    if (query.trim()) this.searchText ??= new WeakMap();
+    else this.searchText = undefined;
+    const sections = agenda(entries, list, today, query, this.plugin.settings.groupToday, project,
+      this.plugin.settings.sortByTime, this.searchText);
     const n = sections.reduce((total, section) => total + section.rows.length, 0);
     const day = list === "tomorrow" ? addDays(today, 1) : today;
     const prefix = ["today", "tomorrow"].includes(list) ? displayDate(day, today, true) + " · " : "";

@@ -491,7 +491,7 @@ body:not(.is-mobile) .td-host .td-footer {
   min-width: var(--size-4-9);
 }
 @container planner (max-width: 420px) {
-  .td-host .td-location :is(.td-location-prefix, .td-extension) { display: none; }
+  .td-host .td-location:has(+ .td-select-destination:not([hidden])) :is(.td-location-prefix, .td-extension) { display: none; }
 }
 
 /* In a short pane the list and capture area share the same scroll surface. */
