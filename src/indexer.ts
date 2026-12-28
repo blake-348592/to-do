@@ -2,9 +2,20 @@ import type { App, CachedMetadata, TFile } from "obsidian";
 import type { Entry } from "./notebook.ts";
 import { readSource } from "./sources.ts";
 
-function taskLines(cache: CachedMetadata | null) {
-  if (!cache) return undefined;
-  return new Set(cache.listItems?.filter(item => item.task !== undefined).map(item => item.position.start.line) ?? []);
+interface IndexedNote {
+  rows: Entry[];
+  lines?: number[];
+}
+
+// Metadata can arrive more than once for a single editor operation. A text
+// match is insufficient when the cache has corrected its task positions.
+function sameLines(lines?: number[], cache?: CachedMetadata) {
+  if (!lines || !cache) return !lines && !cache;
+  let index = 0;
+  for (const item of cache.listItems ?? []) {
+    if (item.task !== undefined && lines[index++] !== item.position.start.line) return false;
+  }
+  return index === lines.length;
 }
 
 export class NoteIndex {
@@ -12,7 +23,8 @@ export class NoteIndex {
   private eligible: (path: string) => boolean;
   private changed: () => void;
   private daily: (path: string) => string;
-  private notes = new Map<string, Entry[]>();
+  private notes = new Map<string, IndexedNote>();
+  private combined?: Entry[];
   readonly unavailable = new Set<string>();
   private live: (file: TFile) => string | undefined;
   private generation = 0;
@@ -33,7 +45,8 @@ export class NoteIndex {
   accepts(path: string) { return !this.closed && this.eligible(path); }
 
   entries() {
-    return Array.from(this.notes.keys()).sort().flatMap(path => this.notes.get(path)!);
+    this.combined ??= Array.from(this.notes.keys()).sort().flatMap(path => this.notes.get(path)!.rows);
+    return this.combined;
   }
 
   close() {
@@ -42,15 +55,21 @@ export class NoteIndex {
     this.revisions.clear();
     window.clearTimeout(this.pending);
     this.notes.clear();
+    this.combined = undefined;
     this.unavailable.clear();
   }
 
+  flush() {
+    if (this.closed || this.pending === undefined) return;
+    window.clearTimeout(this.pending);
+    this.pending = undefined;
+    this.changed();
+  }
+
   private publish() {
+    this.combined = undefined;
     if (this.closed || this.pending !== undefined) return;
-    this.pending = window.setTimeout(() => {
-      this.pending = undefined;
-      this.changed();
-    }, 70);
+    this.pending = window.setTimeout(() => this.flush(), 70);
   }
 
   forget(path: string) {
@@ -67,10 +86,15 @@ export class NoteIndex {
     if (this.closed || !this.eligible(path)) return;
     this.revisions.set(path, ++this.sequence);
     if (this.unavailable.delete(path)) this.publish();
-    const lines = cache && taskLines(cache);
-    const rows = lines?.size === 0 ? [] : readSource(path, text, lines, this.daily(path));
+    const day = this.daily(path);
+    const previous = this.notes.get(path);
+    const snapshot = previous?.rows[0]?.source;
+    if (snapshot?.text === text && snapshot.day === day && sameLines(previous?.lines, cache)) return;
+    const lines = cache ? (cache.listItems ?? []).filter(item => item.task !== undefined)
+      .map(item => item.position.start.line) : undefined;
+    const rows = lines?.length === 0 ? [] : readSource(path, text, lines && new Set(lines), day);
     if (rows.length) {
-      this.notes.set(path, rows);
+      this.notes.set(path, { rows, lines });
       this.publish();
     } else if (this.notes.delete(path)) this.publish();
   }
@@ -123,9 +147,14 @@ export class NoteIndex {
     // excluded and removed notes. Invalidate outstanding reads as a group.
     const keep = new Set(files.map(file => file.path));
     for (const path of this.revisions.keys()) if (!keep.has(path)) this.revisions.delete(path);
-    for (const path of this.notes.keys()) if (!keep.has(path)) this.notes.delete(path);
-    for (const path of this.unavailable) if (!keep.has(path)) this.unavailable.delete(path);
-    this.publish();
+    for (const path of this.notes.keys()) if (!keep.has(path)) {
+      this.notes.delete(path);
+      this.publish();
+    }
+    for (const path of this.unavailable) if (!keep.has(path)) {
+      this.unavailable.delete(path);
+      this.publish();
+    }
     for (let i = 0; i < files.length && this.generation === scan; i += 24) {
       await Promise.all(files.slice(i, i + 24).map(file => this.read(file)));
       if (i + 24 < files.length) await new Promise(resolve => window.setTimeout(resolve, 0));

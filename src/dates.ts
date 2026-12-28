@@ -5,6 +5,12 @@ export function localDay(now = new Date()): string {
   return [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join("-");
 }
 
+export function untilTomorrow(now: Date) {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return Math.max(1, next.getTime() - now.getTime());
+}
+
 function noon(day: string): Date {
   return new Date(day + "T12:00:00Z");
 }

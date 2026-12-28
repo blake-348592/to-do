@@ -59,3 +59,36 @@ test("a late read cannot restore a stale task after editing or replacing the fil
   await b;
   assert.equal(index.entries()[0].task.title,"Replacement");
 });
+
+test("unchanged scans and repeated metadata skip redraws while corrected lines and dates invalidate results", async t => {
+  globalThis.window = globalThis;
+  const file = {path:"Tasks.md"};
+  const text = "- [ ] First\n- [ ] Second";
+  const app = {
+    vault: {getMarkdownFiles: () => [file], cachedRead: async () => text},
+    metadataCache: {getFileCache: () => cache}
+  };
+  let day = "2026-12-27", updates = 0;
+  const index = new NoteIndex(app, () => true, () => day, () => updates++);
+  t.after(() => { index.close(); delete globalThis.window; });
+  await index.scan();
+  index.flush();
+  const first = index.entries();
+  index.metadata(file, text, structuredClone(cache));
+  await index.scan();
+  await tick();
+  assert.equal(index.entries(), first);
+  assert.equal(updates,1);
+  const change = {listItems:[{task:" ", position:{start:{line:1}}}]};
+  index.metadata(file, text, change);
+  index.flush();
+  assert.equal(index.entries()[0].task.title,"Second");
+  day = "2026-12-28";
+  index.metadata(file, text, change);
+  index.flush();
+  assert.equal(index.entries()[0].task.start, day);
+  await tick();
+  assert.equal(updates,3);
+  index.forget(file.path);
+  assert.equal(index.entries().length,0);
+});

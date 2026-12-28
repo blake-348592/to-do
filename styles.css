@@ -89,6 +89,7 @@
 
 /* The document column uses the vault's text font and reading width. */
 .td-host .td-scroll {
+  overflow-anchor: none;
   flex: 1;
   min-height: 0;
   padding: var(--file-margins);
@@ -158,7 +159,7 @@ body:not(.show-inline-title) .td-host .td-heading h1 {
   align-items: center;
 }
 .td-host .td-section-name[aria-expanded="false"] { color: var(--text-muted); }
-.td-host .td-more { display: block; margin: var(--size-4-3) auto; }
+.td-host :is(.td-more, .td-before) { display: block; margin: var(--size-4-3) auto; }
 
 .td-host .td-row { padding-block: var(--size-4-2); }
 .td-host .td-line, .td-host .td-step { align-items: flex-start; }

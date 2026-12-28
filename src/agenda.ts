@@ -1,6 +1,6 @@
 import { addDays, displayDate, frequencies } from "./dates.ts";
 import type { Entry } from "./notebook.ts";
-import { belongs, matches, nextDay } from "./tasks.ts";
+import { belongs, nextDay, taskFilter } from "./tasks.ts";
 import type { List, Task } from "./tasks.ts";
 
 export interface Section { label: string; day?: string; rows: Entry[] }
@@ -27,10 +27,11 @@ export function agenda(entries: Entry[], list: List, today: string, query: strin
   if (!project && list === "upcoming" && !query.trim()) {
     for (let n = 1; n <= 7; n++) groups.set(addDays(today, n), []);
   }
+  const matches = taskFilter(query);
   const tomorrow = list === "tomorrow" ? addDays(today, 1) : undefined;
   for (const entry of entries) {
     const task = entry.task;
-    if (!belongs(task, list, today, tomorrow) || (project && task.project !== project) || !matches(task, query)) continue;
+    if (!belongs(task, list, today, tomorrow) || (project && task.project !== project) || !matches(task)) continue;
     const key = groupKey(task, list, today, groupToday, project);
     const rows = groups.get(key) ?? [];
     rows.push(entry);
@@ -46,7 +47,11 @@ export function agenda(entries: Entry[], list: List, today: string, query: strin
     if (sortByTime && ["today", "tomorrow", "upcoming", "deadlines"].includes(list)) {
       const time = (task: Task) => list === "deadlines" || (key && key === task.due && key !== task.start)
         ? task.dueTime : task.time;
-      rows.sort((a, b) => (time(a.task) || "24").localeCompare(time(b.task) || "24"));
+      if (rows.some(row => time(row.task))) rows.sort((a, b) => {
+        const left = time(a.task) || "24";
+        const right = time(b.task) || "24";
+        return left === right ? 0 : left < right ? -1 : 1;
+      });
     }
     if (!dated) return { label: key, rows };
     const label = key ? displayDate(key, today, true) : "Completed in Markdown";

@@ -52,6 +52,9 @@ export class Store {
   close() {
     this.closed = true;
     this.index.close();
+    this.history.sync();
+    this.entries = this.planner = [];
+    this.previous = undefined;
   }
 
   get missingPlanner() {
@@ -144,8 +147,10 @@ export class Store {
   }
 
   async rescan() {
-    await this.daily.reload();
-    if (!this.closed) await this.index.scan();
+    const changed = await this.daily.reload();
+    if (this.closed) return;
+    await this.index.scan();
+    if (changed && !this.closed) this.notify();
   }
 
   private async dailyPath(day: string) {
@@ -305,7 +310,7 @@ export class Store {
       if (before !== after) this.history.record(before, after, action, path);
       if (source) {
         this.index.update(path, after);
-        this.notify();
+        this.index.flush();
       } else this.show(path, after);
     }).catch((error: unknown) => {
       if (action !== "edit" && !vault.getFileByPath(path)) this.history.sync();

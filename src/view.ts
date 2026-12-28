@@ -1,5 +1,7 @@
 import { ButtonComponent, ItemView, Menu, Notice, SearchComponent, TextComponent, setTooltip } from "obsidian";
 import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
+import { arrange, pageSize, rowWindow } from "./window.ts";
+import type { Direction } from "./window.ts";
 import { agenda } from "./agenda.ts";
 import type { Section } from "./agenda.ts";
 import { button, disclose, icon, tool } from "./controls.ts";
@@ -38,6 +40,9 @@ export class PlannerView extends ItemView {
   private drafts = new Set<TitleEdit>();
   private expanded = new Set<string>();
   private folded = new Set<string>();
+  private filteredFolds = new Set<string>();
+  private filterTimer?: number;
+  private windowRange = { first: 0, end: pageSize };
   private title!: HTMLButtonElement;
   private subtitle!: HTMLElement;
   private location!: HTMLElement;
@@ -95,8 +100,7 @@ export class PlannerView extends ItemView {
   }
 
   private resetList() {
-    this.visibleRows = 80;
-    this.scroll.scrollTop = 0;
+    this.resetRange();
     this.closeFilter();
     this.refresh();
   }
@@ -145,9 +149,9 @@ export class PlannerView extends ItemView {
     this.searchBar = page.createDiv({ cls: "td-search" });
     this.filter = new SearchComponent(this.searchBar).setPlaceholder("Filter tasks or #tags")
       .onChange(() => {
-        this.visibleRows = 80;
-        this.scroll.scrollTop = 0;
-        this.renderTasks();
+        this.resetRange();
+        if (this.plugin.store.entries.length < 500) this.renderTasks();
+        else this.filterTimer = window.setTimeout(() => this.renderTasks(), 90);
       });
     this.filter.inputEl.setAttr("aria-label", "Filter this list");
     this.filter.inputEl.onkeydown = event => {
@@ -166,6 +170,7 @@ export class PlannerView extends ItemView {
 
   override onClose(): Promise<void> {
     this.plugin.drag.stop();
+    window.clearTimeout(this.filterTimer);
     this.observer?.disconnect();
     this.contentEl.empty();
     this.contentEl.removeClass("td-host");
@@ -193,7 +198,16 @@ export class PlannerView extends ItemView {
     this.filter.inputEl.select();
   }
 
+  private resetRange() {
+    this.observer?.disconnect();
+    window.clearTimeout(this.filterTimer);
+    this.filteredFolds.clear();
+    this.windowRange = { first: 0, end: pageSize };
+    this.scroll.scrollTop = 0;
+  }
+
   private closeFilter() {
+    this.resetRange();
     this.searchBar.hidden = true;
     this.searchButton.removeClass("is-active");
     this.searchButton.setAttr("aria-expanded", "false");
@@ -207,6 +221,7 @@ export class PlannerView extends ItemView {
   }
 
   private filterTag(tag: string) {
+    this.resetRange();
     const terms = this.filter.getValue().trim().split(/\s+/).filter(Boolean);
     this.filter.setValue((terms.includes(tag) ? terms.filter(term => term !== tag) : [...terms, tag]).join(" "));
     this.showFilter();
@@ -433,9 +448,16 @@ export class PlannerView extends ItemView {
     }
   }
 
-  private visibleRows = 80;
+  private foldKey(section: Section) {
+    return JSON.stringify([this.target.list, this.target.project, section.day ?? section.label]);
+  }
 
-  private renderTasks() {
+  private get folds() {
+    return this.filter.getValue().trim() ? this.filteredFolds : this.folded;
+  }
+
+  private renderTasks(direction?: Direction, manual = false) {
+    window.clearTimeout(this.filterTimer);
     const { entries, error } = this.plugin.store;
     const { list, project } = this.target;
     const today = localDay();
@@ -446,6 +468,16 @@ export class PlannerView extends ItemView {
     const prefix = ["today", "tomorrow"].includes(list) ? displayDate(day, today, true) + " · " : "";
     this.subtitle.setText(prefix + String(n) + (n === 1 ? " task" : " tasks"));
     const scroll = this.scroll.scrollTop;
+    const previousRange = this.windowRange;
+    const { groups, total } = arrange(sections, section => this.folds.has(this.foldKey(section)));
+    this.windowRange = rowWindow(previousRange, total, direction);
+    const { first, end } = this.windowRange;
+    // Preserve the viewport against variable title heights and expanded details
+    // when retiring old rows or prepending the preceding page.
+    const top = this.scroll.getBoundingClientRect().top;
+    const anchor = direction && !manual ? Array.from(this.rows.querySelectorAll<HTMLElement>("[data-slot]"))
+      .find(el => el.getBoundingClientRect().bottom > top) : undefined;
+    const anchorTop = anchor?.getBoundingClientRect().top;
     const focus = this.rows.doc.activeElement;
     const oldRow = focus && this.rows.contains(focus) ? focus.closest<HTMLElement>(".td-row") : null;
     const editing = oldRow?.querySelector<HTMLInputElement>(".td-inline input");
@@ -463,48 +495,53 @@ export class PlannerView extends ItemView {
       return;
     }
 
-    // Only mount the first screenful and a buffer. Append subsequent groups as
-    // the user scrolls. The button also works for keyboard navigation.
-    let sectionIndex = 0;
-    let rowIndex = 0;
-    let count = 0;
-    let container: HTMLElement;
     let replacement: HTMLElement | undefined;
     let adjacent: HTMLElement | undefined;
-    const more = button(this.rows, "Show more tasks", "td-more", () => append(80));
+    const earlier = button(this.rows, "Show earlier tasks", "td-before", () => this.renderTasks("earlier", true));
+    earlier.setText("Show earlier tasks");
+    if (!first) earlier.remove();
+    for (const group of groups) {
+      if (group.end <= first) continue;
+      if (group.start >= end) break;
+      const { section, start } = group;
+      const container = this.renderSection(section, start);
+      if (group.hidden || !section.rows.length) {
+        container.parentElement!.dataset.slot = String(start);
+        continue;
+      }
+      for (let slot = Math.max(start, first); slot < Math.min(group.end, end); slot++) {
+        const row = this.renderRow(container, section.rows[slot - start]!, today, section);
+        row.dataset.slot = row.dataset.index = String(slot);
+        if (oldKey && row.dataset.key === oldKey) replacement = row;
+        if (slot === Math.min(index, end - 1)) adjacent = row;
+      }
+    }
+    const more = button(this.rows, "Show more tasks", "td-more", () => this.renderTasks("later", true));
     more.setText("Show more tasks");
-    const append = (limit: number) => {
-      const end = count + limit;
-      while (sectionIndex < sections.length && count < end) {
-        const section = sections[sectionIndex]!;
-        if (rowIndex === 0) container = this.renderSection(section, more);
-        while (rowIndex < section.rows.length && count < end) {
-          const row = this.renderRow(container, section.rows[rowIndex++]!, today, section);
-          row.dataset.index = String(count);
-          if (oldKey && row.dataset.key === oldKey) replacement = row;
-          if (count === Math.min(index, n - 1)) adjacent = row;
-          count++;
+    if (end === total) more.remove();
+    if (first || end < total) {
+      this.observer = new IntersectionObserver(events => {
+        for (const event of events) {
+          if (!event.isIntersecting || !this.rows.contains(event.target)) continue;
+          if (this.rows.querySelector(".td-dragging, .td-inline :focus")) return;
+          this.renderTasks(event.target === more ? "later" : "earlier");
+          return;
         }
-        if (rowIndex === section.rows.length) {
-          sectionIndex++;
-          rowIndex = 0;
-        }
-      }
-      this.visibleRows = Math.max(this.visibleRows, count);
-      if (sectionIndex === sections.length) {
-        this.observer?.disconnect();
-        more.remove();
-      }
-    };
-    append(this.visibleRows);
-    if (more.parentElement) {
-      this.observer = new IntersectionObserver(([event]) => {
-        if (event?.isIntersecting && more.parentElement) append(80);
       }, { root: this.scroll, rootMargin: "320px" });
-      this.observer.observe(more);
+      if (first) this.observer.observe(earlier);
+      if (end < total) this.observer.observe(more);
     }
     this.scroll.scrollTop = scroll;
-    if (control >= 0) {
+    const bySlot = (slot: number) => this.rows.querySelector<HTMLElement>('[data-slot="' + String(slot) + '"]');
+    if (anchorTop !== undefined && anchor) {
+      const current = bySlot(Number(anchor.dataset.slot));
+      if (current) this.scroll.scrollTop += current.getBoundingClientRect().top - anchorTop;
+    }
+    if (manual) {
+      const target = bySlot(direction === "later" ? previousRange.end : previousRange.first - 1);
+      target?.scrollIntoView({ block: "center" });
+      target?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+    } else if (control >= 0 && (replacement || adjacent || !direction)) {
       const row = replacement ?? adjacent;
       const controls = row?.querySelectorAll<HTMLElement>("input,button");
       const input = replacement?.querySelector<HTMLInputElement>(".td-inline input");
@@ -557,25 +594,34 @@ export class PlannerView extends ItemView {
     }
   }
 
-  private renderSection(section: Section, more: HTMLElement) {
+  private renderSection(section: Section, start: number) {
     const block = this.rows.createEl("section", { cls: "td-section" });
-    this.rows.insertBefore(block, more);
     const body = block.createDiv({ cls: "td-items" });
     const { label, day } = section;
     if (label) {
       const heading = block.createDiv({ cls: "td-section-header" });
       block.prepend(heading);
       if (section.rows.length) {
-        const key = JSON.stringify([this.target.list, this.target.project, day ?? label]);
+        const key = this.foldKey(section);
         const fold = button(heading, label, "td-plain td-section-name", () => {
-          if (this.folded.has(key)) this.folded.delete(key);
-          else this.folded.add(key);
-          disclose(fold, body, !this.folded.has(key));
+          const offset = fold.getBoundingClientRect().top;
+          if (this.folds.has(key)) this.folds.delete(key);
+          else this.folds.add(key);
+          if (start < this.windowRange.first) this.windowRange = { first: start, end: start + pageSize };
+          this.renderTasks();
+          const restored = Array.from(this.rows.querySelectorAll<HTMLElement>(".td-section-name"))
+            .find(el => el.dataset.section === key);
+          if (restored) {
+            this.scroll.scrollTop += restored.getBoundingClientRect().top - offset;
+            restored.focus({ preventScroll: true });
+          }
           this.app.workspace.requestSaveLayout();
         });
+        fold.dataset.section = key;
         icon(fold, "chevron-down", "td-chevron");
         fold.createSpan({ text: label });
-        disclose(fold, body, !this.folded.has(key));
+        fold.createSpan({ cls: "tree-item-flair", text: String(section.rows.length), attr: { "aria-hidden": "true" } });
+        disclose(fold, body, !this.folds.has(key));
       } else heading.createSpan({ cls: "td-section-name td-free-day", text: label });
       this.plugin.drag.target(heading, entry => this.sectionDrop(entry, section));
       if (day) tool(heading, "Add task for " + label, "plus", () => this.edit({ ...this.base(), start: day }));

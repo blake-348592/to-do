@@ -2,7 +2,7 @@ import { Notice, Platform, Plugin, PluginSettingTab, TFile, normalizePath } from
 import type { SettingDefinitionItem } from "obsidian";
 import { TaskDrag } from "./drag.ts";
 import { checkHeading } from "./daily.ts";
-import { localDay } from "./dates.ts";
+import { localDay, untilTomorrow } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { checkPath, message } from "./notebook.ts";
 import { ListPicker, ListsView, LISTS_VIEW } from "./lists.ts";
@@ -177,13 +177,28 @@ export default class ToDoPlugin extends Plugin {
       void index.scan();
       void this.store.refresh();
     });
-    this.registerInterval(window.setInterval(() => {
-      const today = localDay();
-      if (today === this.today) return;
-      this.today = today;
-      void this.store.rescan();
+    // Sleep until local midnight. Returning from sleep or a time zone
+    // change also corrects the date without polling in the background.
+    let midnight: number;
+    const rollover = () => {
+      window.clearTimeout(midnight);
+      const now = new Date();
+      midnight = window.setTimeout(rollover, untilTomorrow(now));
+      const day = localDay(now);
+      if (day === this.today) return;
+      this.today = day;
       this.updateViews();
-    }, 30000));
+      void this.store.daily.reload().then(changed => {
+        if (changed) {
+          this.updateViews();
+          return index.scan();
+        }
+      });
+    };
+    rollover();
+    this.registerDomEvent(window, "focus", rollover);
+    this.registerDomEvent(activeDocument, "visibilitychange", rollover);
+    this.register(() => window.clearTimeout(midnight));
   }
 
   override onUserEnable() { this.open(); }

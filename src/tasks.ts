@@ -159,11 +159,29 @@ export function belongs(task: Task, list: List, today: string, next?: string): b
   }
 }
 
+// Parse a filter once per list. A task is an immutable snapshot, so cached
+// search text expires with it when an edit replaces the record.
+const searchText = new WeakMap<Task, string>();
+
+export function taskFilter(query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const labels = words.filter(word => word.startsWith("#"));
+  const terms = words.filter(word => !word.startsWith("#"));
+  if (!words.length) return () => true;
+  return (task: Task) => {
+    let content = searchText.get(task);
+    if (content === undefined) {
+      content = [task.title, task.sourcePath ?? "", task.project, task.heading, task.notes,
+        ...task.steps.map(s => s.title)].join(" ").toLowerCase();
+      searchText.set(task, content);
+    }
+    for (const term of terms) if (!content.includes(term)) return false;
+    if (!labels.length) return true;
+    const found = tags(content);
+    return labels.every(label => found.includes(label));
+  };
+}
+
 export function matches(task: Task, query: string): boolean {
-  if (!query.trim()) return true;
-  const content = [task.title, task.sourcePath ?? "", task.project, task.heading, task.notes, ...task.steps.map(s => s.title)]
-    .join(" ").toLowerCase();
-  const labels = tags(content);
-  return query.trim().toLowerCase().split(/\s+/).every(word =>
-    word.startsWith("#") ? labels.includes(word) : content.includes(word));
+  return taskFilter(query)(task);
 }
