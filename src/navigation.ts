@@ -8,6 +8,32 @@ export interface Destination {
   project: string;
 }
 
+// Obsidian can finish opening a tab after the next click. Run one change at
+// a time and keep only the latest destination requested while it loads.
+export function viewRequests<T>(open: (target: T) => Promise<void>, report: (error: unknown) => void) {
+  let pending: { target: T } | undefined;
+  let running = false;
+  async function run() {
+    running = true;
+    while (pending) {
+      const request = pending;
+      try { await open(request.target); }
+      catch (error) { report(error); }
+      if (pending === request) pending = undefined;
+    }
+    running = false;
+  }
+  return {
+    request(target: T) {
+      // A plain Open planner request must not replace an explicit list selection.
+      if (pending && (target === undefined || pending.target === target)) return;
+      pending = { target };
+      if (!running) void run();
+    },
+    cancel() { pending = undefined; }
+  };
+}
+
 export interface Choice extends Destination {
   name: string;
   icon: string;

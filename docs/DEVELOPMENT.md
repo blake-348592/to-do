@@ -38,6 +38,7 @@ The development-only `minimatch` override replaces the 9.x dependency used by `e
 | [main.ts](../src/main.ts) | Registers [commands](https://docs.obsidian.md/plugins/ui/commands), settings, the ribbon, workspace views, file events and day rollover. Uses [component cleanup](https://docs.obsidian.md/plugins/guides/lifecycle-management) and queries the workspace for live views. |
 | [view.ts](../src/view.ts) and [editor.ts](../src/editor.ts) | Render the [planner view](https://docs.obsidian.md/plugins/ui/views), menus and task forms. User input goes into text nodes or form values. |
 | [navigation.ts](../src/navigation.ts) and [lists.ts](../src/lists.ts) | Validate saved destinations and populate the sidebar and list switcher from the same set of counts. |
+| [sidebar.ts](../src/sidebar.ts) | Reveals Task lists in the selected sidebar and preserves the tab's state when switching sides. |
 | [controls.ts](../src/controls.ts) and [styles.css](../styles.css) | Provide scoped keyboard controls and use Obsidian's [typography](https://docs.obsidian.md/css/typography) and theme variables. |
 | [window.ts](../src/window.ts) | Limits the visible list to three 48-row pages. Empty dates and collapsed sections take one position each. |
 | [quick-entry.ts](../src/quick-entry.ts) | Keeps each tab’s drafts, literal wording and one-time capture destinations in memory. |
@@ -58,7 +59,11 @@ The development-only `minimatch` override replaces the 9.x dependency used by `e
 5. Select text in another test note and run **Create task from selection**. Confirm the link and original selection. Edit the planner note directly and verify the list refreshes. Save a stale editor after changing the same task in the note and check that it refuses the write.
 6. Rename the planner note inside Obsidian. Check the plugin path, then reload the plugin and check that saved tasks are present. Switch to a new path and add the first task to create a separate note.
 7. With the planner open, change the interface font, text font, font size and accent in Appearance. Check native tags, checkboxes, buttons, title, task text and date controls in light, dark and a community theme. Check that the status bar clears quick entry.
-8. Run **Show task lists**, dock it in a sidebar and switch to a project. Check the active row, Back, Forward and the searchable switcher. Confirm that typing a tag filters tasks, Escape clears it and saving a task returns keyboard focus.
+8. On desktop, check Task lists and navigation.
+   - Click **Open task planner** in the ribbon. Check that Task lists opens on the right and the planner stays active. Fold a group, collapse the sidebar and repeat. Switch **Task lists sidebar** to **Left** and run **Open planner**. Check for a single sidebar tab with the same folded group.
+   - Turn off **Open task lists automatically**, collapse the sidebar and verify the ribbon leaves it closed. Run **Show task lists** and switch to a project. Check the active row, Back, Forward and the searchable switcher. Confirm that typing a tag filters tasks, Escape clears it and saving a task returns keyboard focus.
+   - With automatic opening on, dock the planner beside Task lists in the same tab group. Click the ribbon button and verify both views stay visible. Open a separate Task lists tab in the main workspace and confirm that changing sides leaves it in place.
+   - Restore a workspace with Upcoming behind a note and run **Show inbox**. Check that Inbox stays selected after the tab loads. Switch lists quickly and check that the last selection wins.
 9. Add more than 160 tasks in a batch. Scroll to the end and edit a task. Check the visible row, scroll position and counts after undo and redo.
 10. In [mobile emulation](https://docs.obsidian.md/plugins/mobile), try a 320-pixel and a 390-pixel viewport. Check the navigation bar, date picker, scrolling form and save button. Repeat these checks on physical devices.
 11. Rename a task with Enter, cancel with Escape and check an empty title. Drag a task above a sibling, into Tomorrow, then onto a different Upcoming day. Verify the Markdown and undo each edit.

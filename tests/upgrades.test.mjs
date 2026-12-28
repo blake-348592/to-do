@@ -14,7 +14,9 @@ for (const [version, saved] of [
   ["0.5.0", { ...base, welcomed: true, dailyHeading: "Plan", todayToDaily: false, discover: true,
     sortByTime: false, includeFolders: "Work", excludeFolders: "Templates" }],
   ["0.9.0", { ...base, welcomed: true, dailyHeading: "Inbox", todayToDaily: true, discover: true,
-    sortByTime: false, includeFolders: "Projects, Work", excludeFolders: "Projects/Archive" }]
+    sortByTime: false, includeFolders: "Projects, Work", excludeFolders: "Projects/Archive" }],
+  ["0.9.1", { ...base, openList: "inbox", welcomed: true, dailyHeading: "Tasks", todayToDaily: false,
+    sortByTime: true, discover: true, includeFolders: "Home, Studio", excludeFolders: "Studio/Archive" }]
 ]) {
   test("upgrade from " + version + " retains the original planner and chosen settings", () => {
     const settings = readSettings(saved);
@@ -26,6 +28,8 @@ for (const [version, saved] of [
     assert.equal(settings.dailyHeading, saved.dailyHeading ?? "Tasks");
     assert.equal(settings.todayToDaily, saved.todayToDaily ?? true);
     assert.equal(settings.discover, saved.discover ?? false);
+    assert.equal(settings.listsSide, "right");
+    assert.equal(settings.autoOpenLists, true);
     assert.deepEqual(readSettings(settings), settings);
   });
 }
@@ -41,6 +45,18 @@ test("a new installation starts with daily capture and opt-in discovery", () => 
   const settings = readSettings({ note: "New.md", dailyHeading: "Open", welcomed: false });
   assert.equal(settings.welcomed, false);
   assert.equal(settings.dailyHeading, "Open");
+});
+
+test("task lists default to automatic on the right and remember manual mode on the left", () => {
+  for (const saved of [null, {}, { listsSide: "bottom", autoOpenLists: "false" }]) {
+    const settings = readSettings(saved);
+    assert.equal(settings.listsSide, "right");
+    assert.equal(settings.autoOpenLists, true);
+  }
+  const settings = readSettings({ listsSide: "left", autoOpenLists: false });
+  assert.equal(settings.listsSide, "left");
+  assert.equal(settings.autoOpenLists, false);
+  assert.deepEqual(readSettings(settings), settings);
 });
 
 test("old planner markup, notes, steps, recurrence and CRLF survive an edit", () => {

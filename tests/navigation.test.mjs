@@ -1,11 +1,61 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agenda } from "../src/agenda.ts";
-import { choices, destination, same } from "../src/navigation.ts";
+import { choices, destination, same, viewRequests } from "../src/navigation.ts";
 import { draft, lists } from "../src/tasks.ts";
 
 const today = "2028-02-29";
 const entry = patch => ({ task: { ...draft("inbox", today), title: "Prepare prints", ...patch } });
+
+test("quick list clicks finish on the last selection even when the planner is still opening", async () => {
+  const opening = Promise.withResolvers();
+  const seen = [];
+  const planner = viewRequests(target => {
+    seen.push(target);
+    return opening.promise;
+  }, assert.fail);
+  planner.request();
+  planner.request("inbox");
+  planner.request("upcoming");
+  planner.request();
+  assert.deepEqual(seen, [undefined]);
+  opening.resolve();
+  await opening.promise;
+  assert.deepEqual(seen, [undefined, "upcoming"]);
+});
+
+test("duplicate sidebar clicks share a move and a newer side survives a failed request", async () => {
+  const opening = Promise.withResolvers();
+  const seen = [], errors = [];
+  const sidebar = viewRequests(side => {
+    seen.push(side);
+    return side === "right" ? opening.promise : Promise.resolve();
+  }, error => errors.push(error));
+  sidebar.request("right");
+  sidebar.request("right");
+  sidebar.request("left");
+  assert.deepEqual(seen, ["right"]);
+  const error = new Error("Unavailable");
+  opening.reject(error);
+  await assert.rejects(opening.promise, error);
+  assert.deepEqual(errors, [error]);
+  assert.deepEqual(seen, ["right", "left"]);
+});
+
+test("unloading drops a queued move", async () => {
+  const opening = Promise.withResolvers();
+  const seen = [];
+  const sidebar = viewRequests(side => {
+    seen.push(side);
+    return opening.promise;
+  }, assert.fail);
+  sidebar.request("left");
+  sidebar.request("right");
+  sidebar.cancel();
+  opening.resolve();
+  await opening.promise;
+  assert.deepEqual(seen, ["left"]);
+});
 
 test("restores saved planner destinations without stale project filters", () => {
   const project = { list: "all", project: "Studio / Prints" };

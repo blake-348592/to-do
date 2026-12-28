@@ -5,13 +5,17 @@ import { checkHeading } from "./daily.ts";
 import { localDay, untilTomorrow } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { checkPath, message } from "./notebook.ts";
-import { ListPicker, ListsView, LISTS_VIEW } from "./lists.ts";
-import { destination } from "./navigation.ts";
+import { ListPicker, ListsView } from "./lists.ts";
+import { destination, viewRequests } from "./navigation.ts";
 import type { Destination } from "./navigation.ts";
 import { Store } from "./store.ts";
 import { draft, lists } from "./tasks.ts";
 import { initial, readSettings } from "./settings.ts";
+import { LISTS_VIEW, revealLists } from "./sidebar.ts";
+import type { ListsSide } from "./sidebar.ts";
 import { PlannerView, VIEW_TYPE } from "./view.ts";
+
+function report(error: unknown) { new Notice(message(error)); }
 
 class Preferences extends PluginSettingTab {
   private owner: ToDoPlugin;
@@ -36,6 +40,10 @@ class Preferences extends PluginSettingTab {
       { name: "Excluded folders", desc: "Skip these folders and all subfolders, even if included above.",
         control: { type: "text", key: "excludeFolders", placeholder: "Templates, Archive" } },
       { name: "Opening list", control: { type: "dropdown", key: "openList", options: lists } },
+      { name: "Task lists sidebar", desc: "Choose where task lists appear the next time you show them.",
+        control: { type: "dropdown", key: "listsSide", options: { right: "Right", left: "Left" } } },
+      { name: "Open task lists automatically", desc: "On desktop, show task lists when you use the ribbon button or the Open planner command. Turn off to use Show task lists manually.",
+        control: { type: "toggle", key: "autoOpenLists" } },
       { name: "Recognize dates in quick entry", desc: "Try tomorrow at 2pm due next Friday.",
         control: { type: "toggle", key: "parseDates" } },
       { name: "Sort by time", desc: "Sort scheduled lists by time. Reordering a scheduled list switches to Markdown order.",
@@ -58,6 +66,11 @@ export default class ToDoPlugin extends Plugin {
   readonly drag = new TaskDrag();
   current: Destination = destination(null, initial.openList);
   private pending?: number;
+  private planner = viewRequests<Destination | undefined>(target => this.activate(target), report);
+  private sidebar = viewRequests<ListsSide>(side => {
+    const { workspace } = this.app;
+    return revealLists(workspace, side, Platform.isDesktop ? workspace.getLeavesOfType(VIEW_TYPE) : []);
+  }, report);
   private today = localDay();
 
   override async onload() {
@@ -65,6 +78,8 @@ export default class ToDoPlugin extends Plugin {
     this.current = destination(null, this.settings.openList);
     this.store = new Store(this.app, () => this.settings.note, () => this.settings, () => this.updateViews());
     this.register(() => {
+      this.planner.cancel();
+      this.sidebar.cancel();
       this.drag.stop();
       this.store.close();
       window.clearTimeout(this.pending);
@@ -72,8 +87,12 @@ export default class ToDoPlugin extends Plugin {
     await this.store.daily.reload();
     this.registerView(VIEW_TYPE, leaf => new PlannerView(leaf, this));
     this.registerView(LISTS_VIEW, leaf => new ListsView(leaf, this));
-    this.addRibbonIcon("list-checks", "Open task planner", () => this.open());
-    this.addCommand({ id: "open", name: "Open planner", callback: () => this.open() });
+    const openPlanner = () => {
+      this.open();
+      if (Platform.isDesktop && this.settings.autoOpenLists) this.showLists();
+    };
+    this.addRibbonIcon("list-checks", "Open task planner", openPlanner);
+    this.addCommand({ id: "open", name: "Open planner", callback: openPlanner });
     this.addCommand({ id: "show-lists", name: "Show task lists", callback: () => this.showLists() });
     this.addCommand({ id: "switch-list", name: "Switch list", callback: () => this.pickList() });
     const plannerCommand = (id: string, name: string, run: (view: PlannerView) => void, enabled = () => true) => {
@@ -226,8 +245,7 @@ export default class ToDoPlugin extends Plugin {
   }
 
   showLists() {
-    void this.app.workspace.ensureSideLeaf(LISTS_VIEW, "left", { reveal: true })
-      .catch((error: unknown) => new Notice(message(error)));
+    this.sidebar.request(this.settings.listsSide);
   }
 
   pickList() {
@@ -235,7 +253,7 @@ export default class ToDoPlugin extends Plugin {
   }
 
   open(target?: Destination) {
-    void this.activate(target).catch((error: unknown) => new Notice(message(error)));
+    this.planner.request(target);
   }
 
   private async activate(target?: Destination) {
@@ -245,16 +263,20 @@ export default class ToDoPlugin extends Plugin {
     if (!leaf) {
       leaf = workspace.getLeaf("tab");
       await leaf.setViewState({ type: VIEW_TYPE, active: true, state: target && { list: target.list, project: target.project } });
-    }
+    } else if (leaf.isDeferred) await leaf.loadIfDeferred();
+    if (!workspace.getLeavesOfType(VIEW_TYPE).includes(leaf)) return;
     await workspace.revealLeaf(leaf);
-    if (leaf.view instanceof PlannerView) {
-      if (target) await leaf.view.navigate(target);
-      this.select(leaf.view.target);
-    }
+    const view = leaf.view;
+    if (!(view instanceof PlannerView)) return;
+    if (target) await view.navigate(target);
+    if (leaf.view !== view || !workspace.getLeavesOfType(VIEW_TYPE).includes(leaf)) return;
+    if (workspace.getActiveViewOfType(PlannerView) !== view) workspace.setActiveLeaf(leaf, { focus: true });
+    this.select(view.target);
     if (Platform.isMobile && leaf.getRoot() === workspace.rootSplit) {
       workspace.leftSplit.collapse();
       workspace.rightSplit.collapse();
     }
-    await this.store.refresh();
+    // Both views share this read. Layout restoration and vault events also keep the store current.
+    void this.store.refresh().catch(report);
   }
 }

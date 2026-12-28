@@ -8,9 +8,8 @@ import { message } from "./notebook.ts";
 import type ToDoPlugin from "./main.ts";
 import { choices, disclosures, same } from "./navigation.ts";
 import type { Choice, Destination } from "./navigation.ts";
+import { LISTS_VIEW } from "./sidebar.ts";
 import { draft } from "./tasks.ts";
-
-export const LISTS_VIEW = "to-do-lists";
 
 export class ListPicker extends FuzzySuggestModal<Choice> {
   private items: Choice[];
@@ -75,7 +74,7 @@ export class ListsView extends ItemView {
     tool(actions, "Switch list", "search", () => this.plugin.pickList());
     this.tree = this.contentEl.createEl("nav", { cls: "td-tree", attr: { "aria-label": "Task lists" } });
     this.refresh();
-    return this.plugin.store.refresh();
+    return Promise.resolve();
   }
 
   highlight() {
@@ -93,7 +92,7 @@ export class ListsView extends ItemView {
     const scroll = this.tree.scrollTop;
     const focus = this.tree.doc.activeElement;
     const focused = Array.from(this.links).find(([el]) => el === focus)?.[1];
-    const groupFocus = focus?.closest(".td-group")?.getAttribute("aria-label");
+    const groupFocus = this.tree.contains(focus) ? focus?.closest(".td-group")?.getAttribute("aria-label") : null;
     this.tree.empty();
     this.links.clear();
     for (const name of ["Lists", "Planning", "Projects"]) {

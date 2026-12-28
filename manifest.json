@@ -1,7 +1,7 @@
 {
   "id": "to-do",
   "name": "To Do",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "minAppVersion": "1.13.0",
   "description": "Plan Markdown tasks by project, start date and deadline. Capture tasks, manage checklists and review your week in one view.",
   "author": "blake-348592",

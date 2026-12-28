@@ -200,7 +200,7 @@ export class PlannerView extends ItemView {
     });
     this.sizeObserver.observe(this.contentEl);
     this.refresh();
-    return this.plugin.store.refresh();
+    return Promise.resolve();
   }
 
   override onClose(): Promise<void> {

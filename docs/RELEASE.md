@@ -1,6 +1,27 @@
-# To Do 0.9.1
+# To Do 0.9.2
 
-To Do 0.9.1 supports Obsidian 1.13.0 and later. It keeps the 0.9.0 task format, preferences and Today destination. There is no data migration.
+To Do 0.9.2 supports Obsidian 1.13.0 and later. Your notes, existing preferences and Today capture destination stay in place.
+
+## Changes in 0.9.2
+
+- On desktop, click **Open task planner** in the ribbon or run **To Do: Open planner** to show the planner and Task lists together. The lists open in the right sidebar by default.
+- In **Settings → To Do**, set **Task lists sidebar** to **Left** or **Right**. The next time you show the lists, the sidebar tab moves with its folded groups. Separate tabs in the main workspace and pop-out windows stay where you put them.
+- Turn off **Open task lists automatically** to use the list icon in the planner header or **To Do: Show task lists**. On mobile, the drawers stay closed until you open them.
+- The planner keeps keyboard focus when you open it from another pane. Rapid list selections and restored tabs finish on the last list you chose. The planner and sidebar share a single read of the planner note when you open them together.
+
+## Upgrade from 0.9.1
+
+Back up the vault and disable To Do. Download `main.js`, `manifest.json` and `styles.css` from [release 0.9.2](https://github.com/blake-348592/to-do/releases/tag/0.9.2). Replace only those files in the existing `to-do` plugin folder. Leave `data.json` and all notes in place, then re-enable To Do. To roll back, repeat these steps with the [0.9.1 files](https://github.com/blake-348592/to-do/releases/tag/0.9.1). For a new installation, see the [installation guide](../README.md#try-the-plugin).
+
+## Checks for 0.9.2
+
+| Area | Result |
+| --- | --- |
+| Build | 114 automated tests, Obsidian lint rules, production build, benchmark and type checks against the 1.13.0 and 1.16.0 APIs passed. |
+| Desktop | Tested both sides, manual opening, saved preferences, collapsed groups, split panes, interrupted moves, rapid selections and restored workspaces in Obsidian 1.16.2 on macOS. |
+| Mobile emulation | Checked that the planner opens with both drawers closed. Opened Task lists manually on each side and selected Upcoming and Inbox. |
+
+During testing, Obsidian's Outline pane logged a null-path error when closing tabs under the pointer. The same error occurred with To Do disabled and only built-in views open.
 
 ## Changes in 0.9.1
 
@@ -9,10 +30,6 @@ To Do 0.9.1 supports Obsidian 1.13.0 and later. It keeps the 0.9.0 task format, 
 - Quick entry stays mounted as the pane changes height. Mobile controls, drag handles and inline editing respond directly to the current view state.
 - Daily Notes uses explicit date and time types and checks the calendar functions provided by Obsidian.
 - To Do now uses the [MIT license](../LICENSE). The [build workflow](../.github/workflows/check.yml) produces GitHub attestations for all three installation files after a successful build on `main`. See [verification instructions](DEVELOPMENT.md#packaging).
-
-## Upgrade from 0.9.0
-
-Back up the vault and disable To Do. Download `main.js`, `manifest.json` and `styles.css` from [release 0.9.1](https://github.com/blake-348592/to-do/releases/tag/0.9.1). Replace only those files in the existing `to-do` plugin folder. Leave `data.json` and all notes in place, then re-enable To Do. To roll back, repeat these steps with the [0.9.0 files](https://github.com/blake-348592/to-do/releases/tag/0.9.0). For a new installation, see the [installation guide](../README.md#try-the-plugin).
 
 ## Checks for 0.9.1
 

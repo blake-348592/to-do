@@ -2,21 +2,21 @@
 
 Plan your day in Obsidian. Capture a task in one line, give it a start date and a separate deadline, then check it off from the planner or its Markdown note.
 
-**Version 0.9.1** supports Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
+**Version 0.9.2** supports Obsidian 1.13.0 and later. It works offline and stores tasks in your vault.
 
 | Today on desktop | Upcoming in mobile emulation |
 | --- | --- |
-| <img src="docs/today.png" width="650" alt="Dark theme with the Task lists sidebar, Today, and an expanded checklist"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
+| <img src="docs/today.png" width="650" alt="Today with an expanded checklist and Task lists in the right sidebar"> | <img src="docs/upcoming.png" width="232" alt="Light theme with Upcoming dates and quick entry above the mobile toolbar"> |
 
-See [what changed in 0.9.1](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
+See [what changed in 0.9.2](docs/RELEASE.md) for the upgrade notes, test results and remaining device checks.
 
 ## Try the plugin
 
-Start with a separate vault. Download `main.js`, `manifest.json` and `styles.css` from the [0.9.1 release](https://github.com/blake-348592/to-do/releases/tag/0.9.1) and place the three files in a folder named `to-do`.
+Start with a separate vault. Download `main.js`, `manifest.json` and `styles.css` from the [0.9.2 release](https://github.com/blake-348592/to-do/releases/tag/0.9.2) and place the three files in a folder named `to-do`.
 
 1. Put the folder in your test vault's plugin directory. The default path is `.obsidian/plugins/to-do/`.
 2. Reload Obsidian. In **Settings → Community plugins**, enable community plugins for this vault, then switch on **To Do**.
-3. Click the checklist in the ribbon or run **To Do: Open planner** in the command palette. Select the current list name to switch lists or projects.
+3. Click **Open task planner** in the ribbon or run **To Do: Open planner** in the command palette. On desktop, [Task lists](#make-it-your-own) opens on the right. Choose a list or project there, or select the current list name in the planner.
 
 To build a sample vault from this repository, use Node.js 22.18 or later. From the repository root, run
 
@@ -81,7 +81,8 @@ Obsidian remembers the list, collapsed sections and expanded task details in eac
 **Settings → Appearance** controls the planner's theme, accent and fonts. Task titles, steps, notes and quick entry use your text font and size. Menus, list navigation and task details such as dates use the interface font. If you upgraded from 0.1.0, the old plugin accent is ignored. Your planner note needs no conversion.
 
 - **Switch lists** by selecting the list name or running **To Do: Switch list**. Type part of a list or project name and press Enter. Obsidian's Back and Forward actions revisit lists in the same tab.
-- **Dock the lists** with the list icon in the tab header or **To Do: Show task lists**. Drag the Task lists tab to either sidebar. Select a section name to fold or expand it.
+- **Choose a sidebar** in **Settings → To Do → Task lists sidebar**. On desktop, the ribbon button and **To Do: Open planner** show Task lists on the right by default. Choose **Left** to move the tab the next time you show it. Folded groups stay folded when you switch sides.
+- **Open lists manually** by turning off **Open task lists automatically** in **Settings → To Do**. Use the list icon in the planner tab header or run **To Do: Show task lists**. On mobile, task lists always open manually so the planner stays visible.
 - **Filter** with the search icon or select a tag. Select the tag again to remove it from the filter. Matches inside collapsed sections appear automatically. Press Enter to focus the first match. Use **Done** or Escape to clear the search and restore folded sections.
 - **Browse long lists** by scrolling or using Show earlier tasks and Show more tasks. After scrolling several pages, **Back to top** returns to the start.
 - **Set your own shortcuts** in **Settings → Hotkeys**. Search for To Do. The commands for quick entry, filtering, undo and redo apply while the planner is active.
