@@ -68,3 +68,21 @@ test("daily-only mode leaves the rest of the vault out and respects explicit exc
   assert.equal(inScope("Private/day.md","To Do.md",scope,true),false);
   assert.equal(inScope("To Do.md","To Do.md",scope,true),false);
 });
+
+test("daily capture stays directly under the configured heading, before every child section", () => {
+  const note = "## Tasks\n\n### Open\n- [ ] A\n\n### Completed\n- [x] B\n\n## Journal\nText.";
+  assert.equal(appendDaily(note, task, day),note.replace("## Tasks","## Tasks\n- [ ] Review #art"));
+  assert.equal(appendDaily(note, task, day,"Open"),note.replace("- [ ] A","- [ ] A\n- [ ] Review #art"));
+  const crlf = note.replaceAll("\n","\r\n");
+  assert.equal(appendDaily(crlf,task,day,"open"),crlf.replace("- [ ] A","- [ ] A\r\n- [ ] Review #art"));
+  assert.equal(appendDaily("", task, day,"My list"),"## My list\n\n- [ ] Review #art\n");
+});
+
+test("daily capture understands Setext headings and refuses ambiguous or unsafe headings", () => {
+  const note = "    ## Tasks\n\nTasks\n=====\n\nCompleted\n---------\n- [x] Done";
+  assert.equal(appendDaily(note, task, day),note.replace("=====","=====\n- [ ] Review #art"));
+  assert.throws(() => appendDaily("## Tasks\n### Tasks", task, day), /Multiple matching/);
+  for (const heading of ["# Tasks","  ","Tasks\n## Done","%%", "A <!--"]) {
+    assert.throws(() => appendDaily(note,task,day,heading), /heading/);
+  }
+});

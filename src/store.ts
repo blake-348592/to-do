@@ -14,6 +14,7 @@ import type { Task } from "./tasks.ts";
 
 export class Store {
   private app: App;
+  private heading: () => string;
   private getPath: () => string;
   private notify: () => void;
   private pending = Promise.resolve();
@@ -27,9 +28,10 @@ export class Store {
   entries: Entry[] = [];
   error = "";
 
-  constructor(app: App, getPath: () => string, scope: () => Scope & { todayToDaily: boolean }, notify: () => void) {
+  constructor(app: App, getPath: () => string, scope: () => Scope & { todayToDaily: boolean; dailyHeading: string }, notify: () => void) {
     this.app = app;
     this.getPath = getPath;
+    this.heading = () => scope().dailyHeading;
     this.notify = () => {
       this.entries = this.planner.concat(this.index.entries());
       notify();
@@ -119,9 +121,10 @@ export class Store {
   }
 
   async addToDaily(task: Task, day: string) {
+    const heading = this.heading();
     const path = await this.dailyPath(day);
     if (!this.index.accepts(path)) throw new Error("Check the daily note destination and excluded folders in To Do settings.");
-    await this.commit(path, "edit", text => appendDaily(text, task, day), true, true, day);
+    await this.commit(path, "edit", text => appendDaily(text, task, day, heading), true, true, day);
   }
 
   async openDaily() {

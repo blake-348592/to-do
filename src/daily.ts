@@ -1,6 +1,6 @@
 import type { moment } from "obsidian";
 import { validDay } from "./dates.ts";
-import { markdownLines } from "./markdown.ts";
+import { headings } from "./markdown.ts";
 import { checkPath } from "./notebook.ts";
 import { scheduleComment } from "./schedule.ts";
 import { validate } from "./tasks.ts";
@@ -71,23 +71,29 @@ export class DailyPaths {
   }
 }
 
-export function appendDaily(text: string, task: Task, day: string) {
+export function checkHeading(value: string) {
+  if (!value.trim() || /[\r\n]|^\s*#|%%|<!--|\s#+\s*$/.test(value)) {
+    return "Enter the heading text on one line, without heading markers or comments.";
+  }
+}
+
+export function appendDaily(text: string, task: Task, day: string, heading = "Tasks") {
+  const reason = checkHeading(heading);
+  if (reason) throw new Error(reason);
   validate(task);
   if (/<!--|(?:^|\s)\^[\w-]+$/.test(task.title)) throw new Error("Add comments and block IDs in the note.");
   const checkbox = "- [ ] " + task.title.trim() + scheduleComment(task, day);
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  let level = 0;
-  let end = text.length;
-  for (const { raw, from } of markdownLines(text, true)) {
-    const heading = /^ {0,3}(#{1,6})[ \t]+(.*)$/.exec(raw);
-    if (!heading) continue;
-    if (level && heading[1]!.length <= level) { end = from; break; }
-    if (!level && heading[2]!.trim().replace(/\s+#+$/, "").toLowerCase() === "tasks") level = heading[1]!.length;
-  }
-  if (!level) {
+  const name = heading.trim();
+  const sections = Array.from(headings(text));
+  const matches = sections.filter(item => item.name.toLowerCase() === name.toLowerCase());
+  if (matches.length > 1) throw new Error("Multiple matching daily headings. Choose a unique heading in To Do settings.");
+  if (!matches[0]) {
     const space = !text ? "" : text.endsWith(eol + eol) ? "" : text.endsWith("\n") ? eol : eol + eol;
-    return text + space + "## Tasks" + eol + eol + checkbox + eol;
+    return text + space + "## " + name + eol + eol + checkbox + eol;
   }
+  // Stop at the next heading of any level, including a child such as Completed.
+  const end = sections[sections.indexOf(matches[0]) + 1]?.from ?? text.length;
   const prefix = text.slice(0, end);
   const position = prefix.replace(/(?:[ \t]*\r?\n)+$/, "").length;
   return text.slice(0, position) + eol + checkbox + (position === end ? eol : "") + text.slice(position);

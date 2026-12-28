@@ -80,3 +80,21 @@ test("undo and redo are chronological across notes and compare both document and
   assert.throws(() => h.target("B",true,"A.md"), /changed/);
   assert.equal(h.canUndo,false);
 });
+
+test("indented code stays out of the live editor and cache even if metadata is stale", () => {
+  const text = [
+    "Examples", "", "    - [ ] Indented", "\t+ [ ] Tab", "    1. [x] Ordered", "    > - [ ] Quoted code",
+    ">     - [ ] Inside quoted code", "", "- [ ] Real", "    - [ ] Nested", "\t- [x] Nested tab",
+    "          - [ ] Code in a list item", "Unrelated paragraph", "", "    - [ ] Another sample", "- [ ] End"
+  ].join("\r\n");
+  for (const cache of [undefined, new Set(Array.from({ length: 16 }, (_, i) => i))]) {
+    const rows = readSource(path, text, cache);
+    assert.deepEqual(rows.map(row => row.task.title),["Real","Nested","Nested tab","End"]);
+    assert.equal(patchSource(text,rows[1],{done:true}),text.replace("[ ] Nested","[x] Nested"));
+  }
+});
+
+test("fenced code inside a list and indented fence examples cannot leak tasks", () => {
+  const text = "    ~~~\n\n- [ ] Normal\n- ~~~example\n  - [ ] Code\n  ~~~\n- [ ] Normal again";
+  assert.deepEqual(readSource(path, text).map(e=>e.task.title),["Normal","Normal again"]);
+});

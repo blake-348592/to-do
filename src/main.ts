@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin, PluginSettingTab, TFile, normalizePath } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import { TaskDrag } from "./drag.ts";
+import { checkHeading } from "./daily.ts";
 import { localDay } from "./dates.ts";
 import { BatchEditor, TaskEditor } from "./editor.ts";
 import { checkPath, message } from "./notebook.ts";
@@ -13,13 +14,14 @@ import type { List } from "./tasks.ts";
 import { PlannerView, VIEW_TYPE } from "./view.ts";
 
 const initial = {
-  todayToDaily: true, discover: false, includeFolders: "", excludeFolders: "",
+  dailyHeading: "Tasks", todayToDaily: true, discover: false, includeFolders: "", excludeFolders: "",
   sortByTime: true, note: "To Do.md", openList: "today" as List, parseDates: true, groupToday: false
 };
 
 function readSettings(raw: unknown) {
   const settings = { ...initial };
   if (!raw || typeof raw !== "object") return settings;
+  if ("dailyHeading" in raw && typeof raw.dailyHeading === "string") settings.dailyHeading = raw.dailyHeading;
   if ("todayToDaily" in raw && typeof raw.todayToDaily === "boolean") settings.todayToDaily = raw.todayToDaily;
   if ("discover" in raw && typeof raw.discover === "boolean") settings.discover = raw.discover;
   if ("includeFolders" in raw && typeof raw.includeFolders === "string") settings.includeFolders = raw.includeFolders;
@@ -46,8 +48,10 @@ class Preferences extends PluginSettingTab {
     return [
       { name: "Planner note", desc: "Use a new Markdown path in an existing folder. Changing the path leaves the previous note in place.",
         control: { type: "text", key: "note", placeholder: "To Do.md", validate: checkPath } },
-      { name: "Send Today quick entry to the daily note", desc: "Add a checkbox under Tasks in today’s daily note and include daily notes in the planner. Turn off to capture in the planner note.",
+      { name: "Send Today quick entry to the daily note", desc: "Add a checkbox in today’s daily note and include daily notes in the planner. Turn off to capture in the planner note.",
         control: { type: "toggle", key: "todayToDaily" } },
+      { name: "Daily note heading", desc: "Use a unique heading, such as Open or Tasks. New checkboxes go above its subheadings.",
+        control: { type: "text", key: "dailyHeading", validate: checkHeading, placeholder: "Tasks" } },
       { name: "Discover tasks in notes", desc: "Show Markdown checkboxes from other notes in From notes, Inbox, All open and Logbook.",
         control: { type: "toggle", key: "discover" } },
       { name: "Included folders", desc: "Separate vault-relative folders with commas. Leave blank for all folders.",
