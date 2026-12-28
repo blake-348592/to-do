@@ -14,7 +14,7 @@ import type { Task } from "./tasks.ts";
 
 export class Store {
   private app: App;
-  private heading: () => string;
+  private preferences: () => { todayToDaily: boolean; dailyHeading: string };
   private localEdits = new WeakMap<Editor, { file: TFile; disk: string; value: string }>();
   private knownPlanner = "";
   private readonly knownKey = "to-do:planner-path";
@@ -36,7 +36,7 @@ export class Store {
     const known: unknown = app.loadLocalStorage(this.knownKey);
     if (typeof known === "string") this.knownPlanner = known;
     this.getPath = getPath;
-    this.heading = () => scope().dailyHeading;
+    this.preferences = scope;
     this.notify = () => {
       this.entries = this.planner.concat(this.index.entries());
       notify();
@@ -153,12 +153,19 @@ export class Store {
     return this.daily.path(day, this.path);
   }
 
-  async addToDaily(task: Task, day: string) {
-    const heading = this.heading();
+  async addToDaily(task: Task, day: string, displayedPath?: string) {
+    const heading = this.preferences().dailyHeading;
     const path = await this.dailyPath(day);
+    const verify = () => {
+      const current = this.preferences();
+      if ((displayedPath !== undefined && path !== displayedPath) || !current.todayToDaily || heading !== current.dailyHeading) {
+        throw new Error("Daily note settings changed. Review the destination and try again.");
+      }
+    };
+    verify();
     if (!this.index.accepts(path)) throw new Error("Check the daily note destination and excluded folders in To Do settings.");
     await this.commit(path, "edit", text => {
-      if (this.heading() !== heading) throw new Error("The daily heading changed. Review your destination and try again.");
+      verify();
       return appendDaily(text, task, day, heading);
     }, true, true, day);
   }
@@ -167,7 +174,11 @@ export class Store {
     const day = localDay();
     const path = await this.dailyPath(day);
     await this.queue(async () => {
-      if (!this.app.vault.getFileByPath(path)) await this.app.vault.create(path, await this.daily.seed(day, path));
+      if (!this.app.vault.getFileByPath(path)) {
+        const text = await this.daily.seed(day, path);
+        if (this.closed || path !== this.daily.path(day, this.path)) throw new Error("Daily note settings changed. Try again.");
+        await this.app.vault.create(path, text);
+      }
       await this.openNote(undefined, path);
     });
   }

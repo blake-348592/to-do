@@ -41,6 +41,7 @@ export class PlannerView extends ItemView {
   private title!: HTMLButtonElement;
   private subtitle!: HTMLElement;
   private location!: HTMLElement;
+  private displayedDaily = "";
   private welcome!: HTMLElement;
   private scroll!: HTMLElement;
   private rows!: HTMLElement;
@@ -279,7 +280,7 @@ export class PlannerView extends ItemView {
         const value = this.prompt.value;
         submit.setDisabled(true);
         try {
-          if (this.dailyEntry()) await this.plugin.store.addToDaily(task, localDay());
+          if (this.dailyEntry()) await this.plugin.store.addToDaily(task, localDay(), this.displayedDaily);
           else await this.plugin.store.write(null, [task]);
           if (value === this.prompt.value) this.prompt.value = "";
           if (!belongs(task, this.target.list, localDay()) || this.filter.getValue()) new Notice("Task added.");
@@ -315,11 +316,13 @@ export class PlannerView extends ItemView {
   private storage() {
     const { settings, store } = this.plugin;
     const daily = this.dailyEntry();
+    this.displayedDaily = "";
     let path = store.path;
     let label = "Planner note · " + path;
     if (daily) {
       try {
         path = store.daily.path(localDay(), store.path);
+        this.displayedDaily = path;
         label = "Daily note · " + path + " › " + settings.dailyHeading.trim();
         if (!store.index.accepts(path)) label = "Excluded daily note · " + path;
       } catch (error) { label = message(error); }

@@ -164,3 +164,19 @@ test("daily quick entry and undo retain a simultaneous unrelated journal edit", 
   await store.undo();
   assert.equal(file.text, "## Tasks\n\n### Completed\n\n## Journal\nUpdated remotely\n");
 });
+
+test("Today checks the displayed path, heading and capture preference at write time", async t => {
+  const { store, app, add, files, options } = session(t);
+  const day = "2026-10-01", path = day + ".md";
+  app.vault.adapter = { exists: async () => true, read: async () => '{"folder":"New"}' };
+  await assert.rejects(store.addToDaily(task("Retain"), day, path), /settings changed/);
+  assert.equal(files.has("New/" + path), false);
+  app.vault.adapter = { exists: async () => false };
+  const file = add(path, "## Tasks\n");
+  const original = app.vault.process;
+  for (const flip of [() => { options.dailyHeading = "Progress"; }, () => { options.todayToDaily = false; }]) {
+    app.vault.process = (f, fn) => { flip(); return original(f, fn); };
+    await assert.rejects(store.addToDaily(task("Retain"), day, path), /settings changed/);
+    assert.equal(file.text, "## Tasks\n");
+  }
+});
