@@ -63,11 +63,20 @@ export function advance(day: string, frequency: Frequency, interval: number, anc
   }
 }
 
+// Four possible formats, shared by the agenda and its visible rows.
+const formats = new Map<number, Intl.DateTimeFormat>();
 export function displayDate(day: string, today: string, weekday = false): string {
-  return noon(day).toLocaleDateString(undefined, {
-    timeZone: "UTC", weekday: weekday ? "short" : undefined, month: "short", day: "numeric",
-    year: day.slice(0, 4) !== today.slice(0, 4) ? "numeric" : undefined
-  });
+  const year = day.slice(0, 4) !== today.slice(0, 4);
+  const key = Number(weekday) + Number(year) * 2;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(undefined, {
+      timeZone: "UTC", weekday: weekday ? "short" : undefined, month: "short", day: "numeric",
+      year: year ? "numeric" : undefined
+    });
+    formats.set(key, format);
+  }
+  return format.format(noon(day));
 }
 
 export interface MomentSpec { day: string; time: string; evening: boolean }

@@ -95,7 +95,7 @@ export class NoteIndex {
       const live = this.live(file);
       if (live !== undefined) return this.update(path, live);
       const cache = this.app.metadataCache.getFileCache(file);
-      if (cache && !taskLines(cache)?.size) {
+      if (cache && !cache.listItems?.some(item => item.task !== undefined)) {
         if (this.unavailable.delete(path)) this.publish();
         if (this.notes.delete(path)) this.publish();
         return;

@@ -1,3 +1,4 @@
+import { addDays } from "./dates.ts";
 import type { Entry } from "./notebook.ts";
 import { belongs, lists } from "./tasks.ts";
 import type { List } from "./tasks.ts";
@@ -35,12 +36,13 @@ export function same(a: Destination, b: Destination): boolean {
 // The dock and the quick switcher share ordering, counts and project names.
 export function choices(entries: Entry[], today: string): Choice[] {
   const result: Choice[] = [];
+  const tomorrow = addDays(today, 1);
   const projects = new Map<string, number>();
   for (const { task } of entries) {
     if (task.project && !task.done && !task.trash) projects.set(task.project, (projects.get(task.project) ?? 0) + 1);
   }
   for (const list of Object.keys(lists) as List[]) {
-    const count = entries.reduce((n, e) => n + Number(belongs(e.task, list, today)), 0);
+    const count = entries.reduce((n, e) => n + Number(belongs(e.task, list, today, tomorrow)), 0);
     const group = ["tomorrow", "deadlines", "repeating", "all", "notes"].includes(list) ? "Planning" : "Lists";
     result.push({ list, project: "", name: lists[list], icon: icons[list], group, count });
   }

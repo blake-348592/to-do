@@ -137,7 +137,7 @@ export function nextDay(task: Task, today: string): string {
   return task.start > today ? task.start : task.due > today ? task.due : "";
 }
 
-export function belongs(task: Task, list: List, today: string): boolean {
+export function belongs(task: Task, list: List, today: string, next?: string): boolean {
   if (task.trash) return list === "trash";
   if (task.done) return list === "logbook";
   const current = (!!task.start && task.start <= today) || (!!task.due && task.due <= today);
@@ -148,7 +148,7 @@ export function belongs(task: Task, list: List, today: string): boolean {
     case "inbox": return !task.start && !task.project && task.lane === "inbox";
     case "upcoming": return !!nextDay(task, today);
     case "tomorrow": {
-      const tomorrow = addDays(today, 1);
+      const tomorrow = next ?? addDays(today, 1);
       return task.start === tomorrow || task.due === tomorrow;
     }
     case "deadlines": return !!task.due;

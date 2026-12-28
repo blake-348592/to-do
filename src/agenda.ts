@@ -27,9 +27,10 @@ export function agenda(entries: Entry[], list: List, today: string, query: strin
   if (!project && list === "upcoming" && !query.trim()) {
     for (let n = 1; n <= 7; n++) groups.set(addDays(today, n), []);
   }
+  const tomorrow = list === "tomorrow" ? addDays(today, 1) : undefined;
   for (const entry of entries) {
     const task = entry.task;
-    if (!belongs(task, list, today) || (project && task.project !== project) || !matches(task, query)) continue;
+    if (!belongs(task, list, today, tomorrow) || (project && task.project !== project) || !matches(task, query)) continue;
     const key = groupKey(task, list, today, groupToday, project);
     const rows = groups.get(key) ?? [];
     rows.push(entry);
