@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, PluginSettingTab, normalizePath } from "obsidian";
+import { Notice, Platform, Plugin, PluginSettingTab, TFile, normalizePath } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import { TaskDrag } from "./drag.ts";
 import { localDay } from "./dates.ts";
@@ -13,12 +13,16 @@ import type { List } from "./tasks.ts";
 import { PlannerView, VIEW_TYPE } from "./view.ts";
 
 const initial = {
+  discover: false, includeFolders: "", excludeFolders: "",
   sortByTime: true, note: "To Do.md", openList: "today" as List, parseDates: true, groupToday: false
 };
 
 function readSettings(raw: unknown) {
   const settings = { ...initial };
   if (!raw || typeof raw !== "object") return settings;
+  if ("discover" in raw && typeof raw.discover === "boolean") settings.discover = raw.discover;
+  if ("includeFolders" in raw && typeof raw.includeFolders === "string") settings.includeFolders = raw.includeFolders;
+  if ("excludeFolders" in raw && typeof raw.excludeFolders === "string") settings.excludeFolders = raw.excludeFolders;
   if ("note" in raw && typeof raw.note === "string") settings.note = raw.note;
   if ("openList" in raw && typeof raw.openList === "string" && Object.prototype.hasOwnProperty.call(lists, raw.openList)) {
     settings.openList = raw.openList as List;
@@ -41,6 +45,12 @@ class Preferences extends PluginSettingTab {
     return [
       { name: "Planner note", desc: "Use a new Markdown path in an existing folder. Changing the path leaves the previous note in place.",
         control: { type: "text", key: "note", placeholder: "To Do.md", validate: checkPath } },
+      { name: "Discover tasks in notes", desc: "Show Markdown checkboxes from other notes in From notes, Inbox, All open and Logbook.",
+        control: { type: "toggle", key: "discover" } },
+      { name: "Included folders", desc: "Separate vault-relative folders with commas. Leave blank for all folders.",
+        control: { type: "text", key: "includeFolders", placeholder: "Projects, Work" } },
+      { name: "Excluded folders", desc: "Skip these folders and all subfolders, even if included above.",
+        control: { type: "text", key: "excludeFolders", placeholder: "Templates, Archive" } },
       { name: "Opening list", control: { type: "dropdown", key: "openList", options: lists } },
       { name: "Recognize dates in quick entry", desc: "Try tomorrow at 2pm due next Friday.",
         control: { type: "toggle", key: "parseDates" } },
@@ -54,6 +64,7 @@ class Preferences extends PluginSettingTab {
     super.hide();
     this.owner.updateViews();
     void this.owner.store.refresh();
+    void this.owner.store.index.scan();
   }
 }
 
@@ -68,7 +79,7 @@ export default class ToDoPlugin extends Plugin {
   override async onload() {
     this.settings = readSettings(await this.loadData());
     this.current = destination(null, this.settings.openList);
-    this.store = new Store(this.app, () => this.settings.note, () => this.updateViews());
+    this.store = new Store(this.app, () => this.settings.note, () => this.settings, () => this.updateViews());
     this.register(() => {
       this.drag.stop();
       this.store.close();
@@ -92,6 +103,8 @@ export default class ToDoPlugin extends Plugin {
     plannerCommand("quick-entry", "Focus quick entry", view => view.focusEntry());
     plannerCommand("undo", "Undo task change", view => view.changeHistory(), () => this.store.history.canUndo);
     plannerCommand("redo", "Redo task change", view => view.changeHistory(true), () => this.store.history.canRedo);
+    this.addCommand({ id: "notes", name: "Show tasks from notes", callback: () => this.open({ list: "notes", project: "" }) });
+    this.addCommand({ id: "rescan", name: "Refresh tasks from notes", callback: () => this.store.index.scan() });
     this.addCommand({ id: "today", name: "Show today", callback: () => this.open({ list: "today", project: "" }) });
     this.addCommand({ id: "inbox", name: "Show inbox", callback: () => this.open({ list: "inbox", project: "" }) });
     this.addCommand({ id: "add-task", name: "Add task", callback: () => {
@@ -128,8 +141,11 @@ export default class ToDoPlugin extends Plugin {
       this.pending = window.setTimeout(() => { void this.store.refresh(); }, 250);
     };
     this.registerEvent(vault.on("modify", file => changed(file.path)));
-    this.registerEvent(vault.on("delete", file => changed(file.path)));
+    const { index } = this.store;
+    this.registerEvent(this.app.metadataCache.on("changed", (file, text, cache) => index.update(file.path, text, cache)));
+    this.registerEvent(vault.on("delete", file => { index.forget(file.path); changed(file.path); }));
     this.registerEvent(vault.on("rename", (file, old) => {
+      index.forget(old);
       const current = this.store.path;
       if (current === old || current.startsWith(old + "/")) {
         const path = normalizePath(file.path + current.slice(old.length));
@@ -137,15 +153,22 @@ export default class ToDoPlugin extends Plugin {
           this.settings.note = path;
           void this.saveData(this.settings).catch(() => new Notice("Could not save the new planner path. Check settings."));
           void this.store.refresh();
+          void index.scan();
           return;
         }
       }
+      if (file instanceof TFile) void index.read(file);
+      else void index.scan();
       changed(old);
       changed(file.path);
     }));
     this.registerEvent(workspace.on("editor-change", (_, view) => { if (view.file) changed(view.file.path); }));
     workspace.onLayoutReady(() => {
-      this.registerEvent(vault.on("create", file => changed(file.path)));
+      this.registerEvent(vault.on("create", file => {
+        changed(file.path);
+        if (file instanceof TFile) void index.read(file);
+      }));
+      void index.scan();
       void this.store.refresh();
     });
     this.registerInterval(window.setInterval(() => {
@@ -161,6 +184,7 @@ export default class ToDoPlugin extends Plugin {
   override async onExternalSettingsChange() {
     this.settings = readSettings(await this.loadData());
     await this.store.refresh();
+    await this.store.index.scan();
     this.updateViews();
   }
 

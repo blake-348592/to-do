@@ -1,6 +1,9 @@
 import { MarkdownView, normalizePath } from "obsidian";
 import type { App, TFile } from "obsidian";
 import { History, blankNote, change, checkPath, difference, message, readNote, renameTask } from "./notebook.ts";
+import { NoteIndex } from "./indexer.ts";
+import { inScope } from "./sources.ts";
+import type { Scope } from "./sources.ts";
 import { moved, reorder } from "./moves.ts";
 import type { Move } from "./moves.ts";
 import { localDay } from "./dates.ts";
@@ -16,13 +19,19 @@ export class Store {
   private loadedPath = "";
   private closed = false;
   readonly history = new History();
+  private planner: Entry[] = [];
+  readonly index: NoteIndex;
   entries: Entry[] = [];
   error = "";
 
-  constructor(app: App, getPath: () => string, notify: () => void) {
+  constructor(app: App, getPath: () => string, scope: () => Scope, notify: () => void) {
     this.app = app;
     this.getPath = getPath;
-    this.notify = notify;
+    this.notify = () => {
+      this.entries = this.planner.concat(this.index.entries());
+      notify();
+    };
+    this.index = new NoteIndex(app, path => inScope(path, this.path, scope()), this.notify);
   }
 
   close() { this.closed = true; }
@@ -62,7 +71,7 @@ export class Store {
     this.history.sync(text);
     this.loadedPath = path;
     this.previous = text;
-    this.entries = text === undefined ? [] : readNote(text).entries;
+    this.planner = text === undefined ? [] : readNote(text).entries;
     this.error = "";
     this.notify();
   }
@@ -76,19 +85,24 @@ export class Store {
         this.show(path, text);
       } catch (error) {
         this.error = message(error);
-        this.entries = [];
+        this.planner = [];
         this.history.sync();
         this.notify();
       }
     });
   }
 
-  async openNote(offset?: number) {
-    const file = this.file();
+  async openNote(offset?: number, path?: string) {
+    const file = path ? this.app.vault.getFileByPath(path) : this.file();
+    if (path && !file) throw new Error("This source note has moved or been deleted.");
     if (!file) throw new Error("Add a task first to create the planner note.");
     const leaf = this.app.workspace.getLeaf("tab");
     await leaf.openFile(file);
     if (offset !== undefined && leaf.view instanceof MarkdownView) {
+      if (leaf.view.getMode() !== "source") {
+        const state = leaf.getViewState();
+        await leaf.setViewState({ ...state, state: { ...state.state, mode: "source" } });
+      }
       const editor = leaf.view.editor;
       const pos = editor.offsetToPos(offset);
       editor.setCursor(pos);

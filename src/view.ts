@@ -10,6 +10,7 @@ import type ToDoPlugin from "./main.ts";
 import { destination, icons, same } from "./navigation.ts";
 import type { Destination } from "./navigation.ts";
 import type { Move } from "./moves.ts";
+import { entryKey } from "./sources.ts";
 import { message } from "./notebook.ts";
 import type { Entry } from "./notebook.ts";
 import { belongs, capture, draft, duplicate, lists, tags, toggle } from "./tasks.ts";
@@ -300,6 +301,7 @@ export class PlannerView extends ItemView {
     if (!this.rows) return;
     this.undo.disabled = !this.plugin.store.history.canUndo;
     this.redo.disabled = !this.plugin.store.history.canRedo;
+    this.prompt.closest<HTMLElement>(".td-footer")!.hidden = this.target.list === "notes";
     const name = this.target.project || lists[this.target.list];
     this.title.empty();
     this.title.createSpan({ text: name, attr: { dir: "auto" } });
@@ -396,7 +398,10 @@ export class PlannerView extends ItemView {
   private renderEmpty(query: string, welcome: boolean) {
     const empty = this.rows.createDiv({ cls: "td-empty" });
     icon(empty, query ? "search" : icons[this.target.list]);
-    if (query) {
+    if (!query && this.target.list === "notes") {
+      empty.createDiv({ text: this.plugin.settings.discover ? "No open tasks in the selected notes" :
+        "Enable Discover tasks in notes in To Do settings to include other notes." });
+    } else if (query) {
       empty.createDiv({ text: "No matching tasks" });
       new ButtonComponent(empty).setButtonText("Clear filter").onClick(() => this.dismissFilter());
     } else if (welcome) {
@@ -455,7 +460,7 @@ export class PlannerView extends ItemView {
   private order(section: Section, from: Entry, to: Entry, after: boolean) {
     this.run(async () => {
       const { list } = this.target;
-      await this.plugin.store.reorder(section.rows, from, to, after);
+      await this.plugin.store.reorder(section.rows.filter(row => !row.source), from, to, after);
       if (this.plugin.settings.sortByTime && ["today", "tomorrow", "upcoming", "deadlines"].includes(list)) {
         this.plugin.settings.sortByTime = false;
         this.plugin.updateViews();
@@ -529,10 +534,10 @@ export class PlannerView extends ItemView {
 
   private renderRow(parent: HTMLElement, entry: Entry, today: string, section: Section) {
     const t = entry.task;
-    const key = t.id || String(entry.from);
+    const key = entryKey(entry);
     const row = parent.createDiv({ cls: "td-row" });
     row.dataset.key = key;
-    if (!t.done && !t.trash && !this.edits.has(key)) {
+    if (!entry.source && !t.done && !t.trash && !this.edits.has(key)) {
       const grip = icon(row, "grip-vertical", "td-grip");
       setTooltip(grip, "Drag to move");
       this.plugin.drag.grip(grip, row, entry);
@@ -551,13 +556,17 @@ export class PlannerView extends ItemView {
       const check = main.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox",
         attr: { "aria-label": (t.done ? "Reopen " : "Complete ") + t.title } });
       check.checked = t.done;
+      check.disabled = !!entry.source;
       check.onchange = () => this.run(() => this.plugin.store.write(entry, toggle(t, localDay())));
     }
 
     const body = main.createDiv({ cls: "td-body" });
     const titleRow = body.createDiv({ cls: "td-title-row" });
     const edit = this.edits.get(key);
-    if (edit && edit.path === this.plugin.store.path) this.renderRename(titleRow, key, edit);
+    if (entry.source) {
+      const link = button(titleRow, "Open " + t.title, "td-plain td-title", () => this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
+      link.setText(t.title);
+    } else if (edit && edit.path === this.plugin.store.path) this.renderRename(titleRow, key, edit);
     else this.renderTitle(titleRow, entry, key);
 
     const meta = body.createDiv({ cls: "td-meta" });
@@ -567,6 +576,13 @@ export class PlannerView extends ItemView {
       el.createSpan({ text });
       return el;
     };
+    if (entry.source && t.sourcePath) {
+      const label = t.sourcePath.replace(/\.md$/i, "") + " · " + String(entry.source.line + 1);
+      const source = button(meta, "Open " + label, "td-plain td-detail td-source", () =>
+        this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
+      icon(source, "file-text");
+      source.createSpan({ text: label });
+    }
     if (t.project && !this.target.project) {
       const project = button(meta, "Open " + t.project, "td-plain td-detail", () =>
         this.run(() => this.navigate({ list: "all", project: t.project })));
@@ -640,14 +656,20 @@ export class PlannerView extends ItemView {
     const t = entry.task;
     const menu = new Menu();
     const update = (patch: Partial<Task>) => this.run(() => this.plugin.store.write(entry, [{ ...t, ...patch }]));
+    if (entry.source) {
+      action(menu, "Show in note", "file-text", () => this.run(() => this.plugin.store.openNote(entry.from, t.sourcePath)));
+      menu.showAtMouseEvent(event);
+      return;
+    }
     action(menu, "Edit task", "pencil", () => this.edit(t, entry));
     action(menu, "Show in note", "file-text", () => this.run(() => this.plugin.store.openNote(entry.from)));
     action(menu, "Duplicate", "copy", () => this.run(() => this.plugin.store.write(null, [duplicate(t)])));
     if (!t.trash && !t.done) {
       menu.addSeparator();
-      const i = section.rows.indexOf(entry);
-      const up = section.rows[i - 1];
-      const down = section.rows[i + 1];
+      const peers = section.rows.filter(row => !row.source);
+      const i = peers.indexOf(entry);
+      const up = peers[i - 1];
+      const down = peers[i + 1];
       if (up) action(menu, "Move up", "arrow-up", () => this.order(section, entry, up, false));
       if (down) action(menu, "Move down", "arrow-down", () => this.order(section, entry, down, true));
       action(menu, "Move to…", "folder-input", () => new ListPicker(this.plugin,

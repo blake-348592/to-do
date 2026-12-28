@@ -1,10 +1,12 @@
 import { defaults, validate } from "./tasks.ts";
+import type { Source } from "./sources.ts";
 import type { Task } from "./tasks.ts";
 
 const begin = "%% to-do:begin %%";
 const end = "%% to-do:end %%";
 export const blankNote = "# To Do\n\n" + begin + "\n" + end + "\n";
 export interface Entry {
+  source?: Source;
   task: Task;
   from: number;
   to: number;
@@ -41,6 +43,7 @@ function metadata(json: string | undefined): typeof defaults {
 }
 
 function format(task: Task, eol: string): string {
+  if (task.sourcePath) throw new Error("Edit this task in its source note.");
   validate(task);
   const data: Record<string, string | number | boolean> = {};
   for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {

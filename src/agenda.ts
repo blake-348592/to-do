@@ -8,6 +8,7 @@ export interface Section { label: string; day?: string; rows: Entry[] }
 function groupKey(task: Task, list: List, today: string, groupToday: boolean, project: string): string {
   if (project) return task.heading;
   switch (list) {
+    case "notes": return task.sourcePath?.replace(/\.md$/i, "") ?? "";
     case "today": return task.evening ? "This evening" : groupToday ? task.project || "No project" : "Priorities";
     case "deadlines": return task.due;
     case "upcoming": return nextDay(task, today);

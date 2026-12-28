@@ -4,7 +4,7 @@ import type { Frequency } from "./dates.ts";
 export const lists = {
   inbox: "Inbox", today: "Today", upcoming: "Upcoming", anytime: "Anytime",
   someday: "Someday", logbook: "Logbook", trash: "Trash", tomorrow: "Tomorrow",
-  deadlines: "Deadlines", repeating: "Repeating", all: "All open"
+  deadlines: "Deadlines", repeating: "Repeating", all: "All open", notes: "From notes"
 };
 export type List = keyof typeof lists;
 export type Lane = "inbox" | "anytime" | "someday";
@@ -19,6 +19,7 @@ export const defaults = {
 
 export interface Task extends Readonly<typeof defaults> {
   title: string;
+  sourcePath?: string;
   notes: string;
   steps: Step[];
   done: boolean;
@@ -142,6 +143,7 @@ export function belongs(task: Task, list: List, today: string): boolean {
   const current = (!!task.start && task.start <= today) || (!!task.due && task.due <= today);
   switch (list) {
     case "all": return true;
+    case "notes": return !!task.sourcePath;
     case "today": return current;
     case "inbox": return !task.start && !task.project && task.lane === "inbox";
     case "upcoming": return !!nextDay(task, today);
@@ -159,7 +161,7 @@ export function belongs(task: Task, list: List, today: string): boolean {
 
 export function matches(task: Task, query: string): boolean {
   if (!query.trim()) return true;
-  const content = [task.title, task.project, task.heading, task.notes, ...task.steps.map(s => s.title)]
+  const content = [task.title, task.sourcePath ?? "", task.project, task.heading, task.notes, ...task.steps.map(s => s.title)]
     .join(" ").toLowerCase();
   const labels = tags(content);
   return query.trim().toLowerCase().split(/\s+/).every(word =>

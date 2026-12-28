@@ -16,7 +16,7 @@ export interface Choice extends Destination {
 
 export const icons: Record<List, string> = {
   inbox: "inbox", today: "star", upcoming: "calendar-days", anytime: "layers", someday: "archive",
-  logbook: "history", trash: "trash-2", tomorrow: "sunrise", deadlines: "flag", repeating: "repeat", all: "list"
+  logbook: "history", trash: "trash-2", tomorrow: "sunrise", deadlines: "flag", repeating: "repeat", all: "list", notes: "files"
 };
 
 export function destination(state: unknown, fallback: List): Destination {
@@ -41,7 +41,7 @@ export function choices(entries: Entry[], today: string): Choice[] {
   }
   for (const list of Object.keys(lists) as List[]) {
     const count = entries.reduce((n, e) => n + Number(belongs(e.task, list, today)), 0);
-    const group = ["tomorrow", "deadlines", "repeating", "all"].includes(list) ? "Planning" : "Lists";
+    const group = ["tomorrow", "deadlines", "repeating", "all", "notes"].includes(list) ? "Planning" : "Lists";
     result.push({ list, project: "", name: lists[list], icon: icons[list], group, count });
   }
   for (const [project, count] of projects) {
