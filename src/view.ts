@@ -98,6 +98,7 @@ export class PlannerView extends ItemView {
     action(menu, "Show task lists", "list-tree", () => this.plugin.showLists());
     action(menu, "Filter current list", "search", () => this.showFilter());
     action(menu, "Add multiple tasks", "list-plus", () => new BatchEditor(this.plugin).open());
+    action(menu, "Open today's daily note", "calendar-days", () => this.run(() => this.plugin.store.openDaily()));
     action(menu, "Open planner note", "file-text", () => this.run(() => this.plugin.store.openNote()));
     action(menu, "Refresh", "refresh-cw", () => this.run(() => this.plugin.store.refresh()));
     menu.addSeparator();
@@ -269,13 +270,18 @@ export class PlannerView extends ItemView {
         const value = this.prompt.value;
         submit.setDisabled(true);
         try {
-          await this.plugin.store.write(null, [task]);
+          if (this.dailyEntry()) await this.plugin.store.addToDaily(task, localDay());
+          else await this.plugin.store.write(null, [task]);
           if (value === this.prompt.value) this.prompt.value = "";
           if (!belongs(task, this.target.list, localDay()) || this.filter.getValue()) new Notice("Task added.");
           this.prompt.focus();
         } finally { changed(); }
       });
     };
+  }
+
+  private dailyEntry() {
+    return this.target.list === "today" && this.plugin.settings.todayToDaily;
   }
 
   private captureTask() {
@@ -302,6 +308,9 @@ export class PlannerView extends ItemView {
     this.undo.disabled = !this.plugin.store.history.canUndo;
     this.redo.disabled = !this.plugin.store.history.canRedo;
     this.prompt.closest<HTMLElement>(".td-footer")!.hidden = this.target.list === "notes";
+    this.prompt.placeholder = this.dailyEntry() ? "Add to today’s daily note…" : "Add a task…";
+    this.prompt.setAttr("aria-label", this.dailyEntry() ? "Quick entry in today’s daily note" : "Quick entry");
+    setTooltip(this.prompt, this.dailyEntry() ? "Save in today’s daily note" : "Save in the planner note");
     const name = this.target.project || lists[this.target.list];
     this.title.empty();
     this.title.createSpan({ text: name, attr: { dir: "auto" } });

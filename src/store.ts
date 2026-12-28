@@ -1,6 +1,8 @@
 import { MarkdownView, normalizePath } from "obsidian";
 import type { App, TFile } from "obsidian";
 import { History, blankNote, change, checkPath, difference, message, readNote, renameTask } from "./notebook.ts";
+import { appendDaily } from "./daily.ts";
+import { DailyNotes } from "./daily-notes.ts";
 import { NoteIndex } from "./indexer.ts";
 import { inScope, patchSource } from "./sources.ts";
 import type { Scope } from "./sources.ts";
@@ -21,17 +23,23 @@ export class Store {
   readonly history = new History();
   private planner: Entry[] = [];
   readonly index: NoteIndex;
+  readonly daily: DailyNotes;
   entries: Entry[] = [];
   error = "";
 
-  constructor(app: App, getPath: () => string, scope: () => Scope, notify: () => void) {
+  constructor(app: App, getPath: () => string, scope: () => Scope & { todayToDaily: boolean }, notify: () => void) {
     this.app = app;
     this.getPath = getPath;
     this.notify = () => {
       this.entries = this.planner.concat(this.index.entries());
       notify();
     };
-    this.index = new NoteIndex(app, path => inScope(path, this.path, scope()), this.notify);
+    this.daily = new DailyNotes(app);
+    this.index = new NoteIndex(app, path => {
+      const settings = scope();
+      if (path === this.daily.template) return false;
+      return inScope(path, this.path, settings, settings.todayToDaily && !!this.daily.dayFor(path));
+    }, path => this.daily.dayFor(path), this.notify);
   }
 
   close() { this.closed = true; }
@@ -100,6 +108,31 @@ export class Store {
     });
   }
 
+  async rescan() {
+    await this.daily.reload();
+    if (!this.closed) await this.index.scan();
+  }
+
+  private async dailyPath(day: string) {
+    if (await this.daily.reload()) await this.index.scan();
+    return this.daily.path(day, this.path);
+  }
+
+  async addToDaily(task: Task, day: string) {
+    const path = await this.dailyPath(day);
+    if (!this.index.accepts(path)) throw new Error("Check the daily note destination and excluded folders in To Do settings.");
+    await this.commit(path, "edit", text => appendDaily(text, task, day), true, true, day);
+  }
+
+  async openDaily() {
+    const day = localDay();
+    const path = await this.dailyPath(day);
+    await this.queue(async () => {
+      if (!this.app.vault.getFileByPath(path)) await this.app.vault.create(path, await this.daily.seed(day, path));
+      await this.openNote(undefined, path);
+    });
+  }
+
   async openNote(offset?: number, path?: string) {
     const file = path ? this.app.vault.getFileByPath(path) : this.file();
     if (path && !file) throw new Error("This source note has moved or been deleted.");
@@ -153,7 +186,7 @@ export class Store {
     return this.commit(path, redo ? "redo" : "undo", text => this.history.target(text, redo, path), false, path !== this.path);
   }
 
-  private commit(path: string, action: "edit" | "undo" | "redo", update: (text: string) => string, canCreate: boolean, source = false) {
+  private commit(path: string, action: "edit" | "undo" | "redo", update: (text: string) => string, canCreate: boolean, source = false, day = "") {
     return this.queue(async () => {
       if (source ? !this.index.accepts(path) : this.path !== path) {
         throw new Error("The destination changed. Reopen the task.");
@@ -164,11 +197,11 @@ export class Store {
       let after: string;
       if (!file) {
         if (!canCreate) throw new Error("The note was moved or deleted.");
+        before = day ? await this.daily.seed(day, path) : blankNote;
         const folder = path.slice(0, path.lastIndexOf("/") + 1);
         if (folder && !vault.getFolderByPath(normalizePath(folder))) {
           throw new Error("Choose an existing folder for the planner note.");
         }
-        before = blankNote;
         after = update(before);
         await vault.create(path, after);
       } else {

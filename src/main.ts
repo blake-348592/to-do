@@ -13,13 +13,14 @@ import type { List } from "./tasks.ts";
 import { PlannerView, VIEW_TYPE } from "./view.ts";
 
 const initial = {
-  discover: false, includeFolders: "", excludeFolders: "",
+  todayToDaily: true, discover: false, includeFolders: "", excludeFolders: "",
   sortByTime: true, note: "To Do.md", openList: "today" as List, parseDates: true, groupToday: false
 };
 
 function readSettings(raw: unknown) {
   const settings = { ...initial };
   if (!raw || typeof raw !== "object") return settings;
+  if ("todayToDaily" in raw && typeof raw.todayToDaily === "boolean") settings.todayToDaily = raw.todayToDaily;
   if ("discover" in raw && typeof raw.discover === "boolean") settings.discover = raw.discover;
   if ("includeFolders" in raw && typeof raw.includeFolders === "string") settings.includeFolders = raw.includeFolders;
   if ("excludeFolders" in raw && typeof raw.excludeFolders === "string") settings.excludeFolders = raw.excludeFolders;
@@ -45,6 +46,8 @@ class Preferences extends PluginSettingTab {
     return [
       { name: "Planner note", desc: "Use a new Markdown path in an existing folder. Changing the path leaves the previous note in place.",
         control: { type: "text", key: "note", placeholder: "To Do.md", validate: checkPath } },
+      { name: "Send Today quick entry to the daily note", desc: "Add a checkbox under Tasks in today’s daily note and include daily notes in the planner. Turn off to capture in the planner note.",
+        control: { type: "toggle", key: "todayToDaily" } },
       { name: "Discover tasks in notes", desc: "Show Markdown checkboxes from other notes in From notes, Inbox, All open and Logbook.",
         control: { type: "toggle", key: "discover" } },
       { name: "Included folders", desc: "Separate vault-relative folders with commas. Leave blank for all folders.",
@@ -64,7 +67,7 @@ class Preferences extends PluginSettingTab {
     super.hide();
     this.owner.updateViews();
     void this.owner.store.refresh();
-    void this.owner.store.index.scan();
+    void this.owner.store.rescan();
   }
 }
 
@@ -85,6 +88,7 @@ export default class ToDoPlugin extends Plugin {
       this.store.close();
       window.clearTimeout(this.pending);
     });
+    await this.store.daily.reload();
     this.registerView(VIEW_TYPE, leaf => new PlannerView(leaf, this));
     this.registerView(LISTS_VIEW, leaf => new ListsView(leaf, this));
     this.addRibbonIcon("list-checks", "Open task planner", () => this.open());
@@ -104,7 +108,10 @@ export default class ToDoPlugin extends Plugin {
     plannerCommand("undo", "Undo task change", view => view.changeHistory(), () => this.store.history.canUndo);
     plannerCommand("redo", "Redo task change", view => view.changeHistory(true), () => this.store.history.canRedo);
     this.addCommand({ id: "notes", name: "Show tasks from notes", callback: () => this.open({ list: "notes", project: "" }) });
-    this.addCommand({ id: "rescan", name: "Refresh tasks from notes", callback: () => this.store.index.scan() });
+    this.addCommand({ id: "rescan", name: "Refresh tasks from notes", callback: () => this.store.rescan() });
+    this.addCommand({ id: "open-daily", name: "Open today's daily note", callback: () => {
+      void this.store.openDaily().catch((error: unknown) => new Notice(message(error)));
+    } });
     this.addCommand({ id: "today", name: "Show today", callback: () => this.open({ list: "today", project: "" }) });
     this.addCommand({ id: "inbox", name: "Show inbox", callback: () => this.open({ list: "inbox", project: "" }) });
     this.addCommand({ id: "add-task", name: "Add task", callback: () => {
@@ -187,6 +194,7 @@ export default class ToDoPlugin extends Plugin {
       const today = localDay();
       if (today === this.today) return;
       this.today = today;
+      void this.store.rescan();
       this.updateViews();
     }, 30000));
   }
@@ -196,7 +204,7 @@ export default class ToDoPlugin extends Plugin {
   override async onExternalSettingsChange() {
     this.settings = readSettings(await this.loadData());
     await this.store.refresh();
-    await this.store.index.scan();
+    await this.store.rescan();
     this.updateViews();
   }
 

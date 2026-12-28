@@ -11,16 +11,18 @@ export class NoteIndex {
   private app: App;
   private eligible: (path: string) => boolean;
   private changed: () => void;
+  private daily: (path: string) => string;
   private notes = new Map<string, Entry[]>();
   private generation = 0;
   private revisions = new Map<string, number>();
   private pending?: number;
   private closed = false;
 
-  constructor(app: App, eligible: (path: string) => boolean, changed: () => void) {
+  constructor(app: App, eligible: (path: string) => boolean, daily: (path: string) => string, changed: () => void) {
     this.app = app;
     this.eligible = eligible;
     this.changed = changed;
+    this.daily = daily;
   }
 
   accepts(path: string) { return !this.closed && this.eligible(path); }
@@ -54,7 +56,7 @@ export class NoteIndex {
   update(path: string, text: string, cache?: CachedMetadata) {
     if (this.closed || !this.eligible(path)) return;
     this.revisions.set(path, (this.revisions.get(path) ?? 0) + 1);
-    const rows = readSource(path, text, cache && taskLines(cache));
+    const rows = readSource(path, text, cache && taskLines(cache), this.daily(path));
     if (rows.length) {
       this.notes.set(path, rows);
       this.publish();
