@@ -12,6 +12,7 @@ export interface Source {
   line: number;
   status: number;
   titleStart: number;
+  fields: string;
 }
 
 export interface Scope {
@@ -28,6 +29,10 @@ export function inScope(path: string, planner: string, scope: Scope, daily = fal
   return (daily || !include.length || include.some(within)) && !folders(scope.excludeFolders).some(within);
 }
 
+// Keep external task fields visible, outside the editable title. Treat the
+// rest of the line as opaque once a recognized field starts.
+const externalField = /[ \t]+(?=(?:📅|🛫|⏳|➕|✅|❌)️?\s*\d{4}-\d\d-\d\d\b|🔁\s*every\b|(?:🔺|⏫|🔼|🔽|⏬|🏁|🆔|⛔)️?(?:\s|$)|\[[^[\]\n:]+::[^\]\n]*\]|\([^()\n:]+::[^)\n]*\))/u;
+
 export function readSource(path: string, text: string, lines?: Set<number>, day = ""): Entry[] {
   const entries: Entry[] = [];
   for (const { raw, from, line } of markdownLines(text)) {
@@ -35,12 +40,15 @@ export function readSource(path: string, text: string, lines?: Set<number>, day 
     // Preserve quote markers, list numbering, whitespace and trailing block IDs.
     const match = /^((?:[ \t]*>[ \t]?)*[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+)(.+?)\s*$/.exec(raw);
     if (!match?.[4]) continue;
-    const title = match[4].replace(/(?:[ \t]+(?:\^[\w-]+|%%.*?%%|<!--.*?-->))+[ \t]*$/, "").trimEnd();
-    if (!title || title.includes("%%") || title.includes("<!--")) continue;
+    const content = match[4].replace(/(?:[ \t]+(?:\^[\w-]+|%%.*?%%|<!--.*?-->))+[ \t]*$/, "").trimEnd();
+    if (!content || content.includes("%%") || content.includes("<!--")) continue;
+    const field = content.search(externalField);
+    const title = field < 0 ? content : content.slice(0, field);
+    const fields = content.slice(title.length);
     const status = from + match[1]!.length;
     entries.push({
       from, to: from + raw.length, raw,
-      source: { text, day, line, status, titleStart: status + 1 + match[3]!.length },
+      source: { text, day, line, status, fields, titleStart: status + 1 + match[3]!.length },
       task: { ...defaults, ...scheduleOf(raw, day), sourcePath: path, title, done: match[2] !== " ", notes: "", steps: [] }
     });
   }
@@ -71,13 +79,13 @@ export function patchSource(text: string, entry: Entry, patch: SourcePatch) {
     return text.slice(0, start) + (patch.done ? "x" : " ") + text.slice(start + 1);
   }
   if ("schedule" in patch) {
-    const start = source.titleStart + shift + entry.task.title.length;
+    const start = source.titleStart + shift + entry.task.title.length + source.fields.length;
     const end = entry.to + shift;
     const suffix = updateSchedule(text.slice(start, end), patch.schedule, source.day);
     return text.slice(0, start) + suffix + text.slice(end);
   }
   const title = patch.title.trim();
-  if (!title || /[\r\n]|%%|<!--|(?:^|\s)\^[\w-]+$/.test(title)) {
+  if (!title || /[\r\n]|%%|<!--|<%|(?:^|\s)\^[\w-]+$/.test(title)) {
     throw new Error("Use a single title without comments or block IDs. Edit those in the note.");
   }
   const start = source.titleStart + shift;

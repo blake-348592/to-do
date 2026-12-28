@@ -446,3 +446,4 @@ body:not(.is-mobile) .td-host .td-footer {
   outline: var(--size-2-1) solid var(--background-modifier-border-focus);
   outline-offset: var(--size-2-1);
 }
+.td-host .td-fields { min-width: 0; overflow-wrap: anywhere; }

@@ -72,7 +72,7 @@ export class DailyPaths {
 }
 
 export function checkHeading(value: string) {
-  if (!value.trim() || /[\r\n]|^\s*#|%%|<!--|\s#+\s*$/.test(value)) {
+  if (!value.trim() || /[\r\n]|^\s*#|%%|<!--|<%|\s#+\s*$/.test(value)) {
     return "Enter the heading text on one line, without heading markers or comments.";
   }
 }
@@ -81,7 +81,7 @@ export function appendDaily(text: string, task: Task, day: string, heading = "Ta
   const reason = checkHeading(heading);
   if (reason) throw new Error(reason);
   validate(task);
-  if (/<!--|(?:^|\s)\^[\w-]+$/.test(task.title)) throw new Error("Add comments and block IDs in the note.");
+  if (/<!--|<%|(?:^|\s)\^[\w-]+$/.test(task.title)) throw new Error("Add comments and block IDs in the note.");
   const checkbox = "- [ ] " + task.title.trim() + scheduleComment(task, day);
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const name = heading.trim();

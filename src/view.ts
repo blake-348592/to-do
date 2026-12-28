@@ -715,6 +715,7 @@ export class PlannerView extends ItemView {
       icon(source, "file-text");
       source.createSpan({ text: label.split("/").pop() });
       setTooltip(source, label);
+      if (entry.source.fields) meta.createSpan({ cls: "td-fields", text: entry.source.fields.trim() });
     }
     if (t.project && !this.target.project) {
       const project = button(meta, "Open " + t.project, "td-plain td-detail", () =>

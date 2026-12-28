@@ -73,9 +73,10 @@ export function* markdownLines(text: string, strict = false) {
     const code = /^(\x60{3,}|~{3,})/.exec(block.body);
     if (code?.[1]) { fence = code[1]; continue; }
     if (raw.trim() === "%% to-do:begin %%") { planner = true; continue; }
-    if (raw.lastIndexOf("<!--") > raw.lastIndexOf("-->")) comment = "-->";
+    if (raw.lastIndexOf("<%") > raw.lastIndexOf("%>")) comment = "%>";
+    else if (raw.lastIndexOf("<!--") > raw.lastIndexOf("-->")) comment = "-->";
     else if ((raw.split("%%").length - 1) % 2) comment = "%%";
-    if (!comment) yield { raw, from, line, nested: block.nested };
+    if (!comment && !raw.includes("<%")) yield { raw, from, line, nested: block.nested };
   }
   if (strict && (frontmatter || fence || comment || planner)) {
     throw new Error("Close unfinished frontmatter, code blocks or comments before adding a task.");
